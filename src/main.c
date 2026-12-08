@@ -25,12 +25,14 @@ enum {
 	GRID_CELLS = 32,
 	GRID_VERTICES = (GRID_CELLS + 1) * (GRID_CELLS + 1),
 	GRID_INDICES = GRID_CELLS * GRID_CELLS * 6,
+	SCENE_MAX_VERTICES = 12000,
+	SCENE_MAX_INDICES = 12000,
 	VERTEX_FLOATS = 8,
 	STRIDE_BYTES = VERTEX_FLOATS * 4,
 	COLOR_OFFSET_BYTES = 12,
 	UV_OFFSET_BYTES = 24,
-	VERTICES_BYTES = GRID_VERTICES * STRIDE_BYTES,
-	INDICES_BYTES = GRID_INDICES * 2,
+	VERTICES_BYTES = SCENE_MAX_VERTICES * STRIDE_BYTES,
+	INDICES_BYTES = SCENE_MAX_INDICES * 2,
 	TEXTURE_SIZE = 64,
 	CHECK_TEXELS = 8,
 	MAX_WIDTH = 1280,
@@ -60,6 +62,7 @@ typedef struct {
 	XsdkDepthStencilState depth;
 	volatile uint32_t *vertices;
 	volatile uint32_t *indices;
+	uint32_t index_count;
 } Island;
 
 static void log_checks(void);
@@ -91,43 +94,161 @@ static void terrain_colour(float height, float *r, float *g, float *b)
 	else { *r = 0.24f; *g = 0.55f; *b = 0.20f; }
 }
 
+static float scene_vertices[SCENE_MAX_VERTICES][VERTEX_FLOATS];
+static uint16_t scene_indices[SCENE_MAX_INDICES];
+
+static bool add_triangle(uint32_t *vertex_count, uint32_t *index_count,
+                         const float *a, const float *b, const float *c)
+{
+	if (*vertex_count + 3 > SCENE_MAX_VERTICES || *index_count + 3 > SCENE_MAX_INDICES)
+		return false;
+	const float *points[3] = { a, b, c };
+	for (uint32_t p = 0; p < 3; p++) {
+		memcpy(scene_vertices[*vertex_count], points[p], sizeof scene_vertices[0]);
+		scene_indices[*index_count] = (uint16_t)*vertex_count;
+		(*vertex_count)++;
+		(*index_count)++;
+	}
+	return true;
+}
+
+static bool add_quad(uint32_t *vc, uint32_t *ic,
+                     const float *a, const float *b, const float *c, const float *d)
+{
+	return add_triangle(vc, ic, a, b, c) && add_triangle(vc, ic, a, c, d);
+}
+
+static void make_point(float *v, float x, float y, float z,
+                       float r, float g, float b, float u, float t)
+{
+	v[0] = x; v[1] = y; v[2] = z;
+	v[3] = r; v[4] = g; v[5] = b;
+	v[6] = u; v[7] = t;
+}
+
+static bool add_box(uint32_t *vc, uint32_t *ic, float x, float y, float z,
+                    float hx, float hy, float hz, float r, float g, float b)
+{
+	float p[8][VERTEX_FLOATS];
+	for (uint32_t i = 0; i < 8; i++)
+		make_point(p[i], x + ((i & 1) ? hx : -hx),
+			y + ((i & 2) ? hy : -hy), z + ((i & 4) ? hz : -hz),
+			r, g, b, (float)(i & 1), (float)((i >> 1) & 1));
+	static const uint8_t faces[6][4] = {
+		{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4},
+		{2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}
+	};
+	for (uint32_t i = 0; i < 6; i++)
+		if (!add_quad(vc, ic, p[faces[i][0]], p[faces[i][1]],
+			p[faces[i][2]], p[faces[i][3]]))
+			return false;
+	return true;
+}
+
+static bool add_pyramid(uint32_t *vc, uint32_t *ic, float x, float y, float z,
+                        float radius, float height, float r, float g, float b)
+{
+	float base[4][VERTEX_FLOATS], tip[VERTEX_FLOATS];
+	make_point(base[0], x-radius, y, z-radius, r, g, b, 0, 0);
+	make_point(base[1], x+radius, y, z-radius, r, g, b, 1, 0);
+	make_point(base[2], x+radius, y, z+radius, r, g, b, 1, 1);
+	make_point(base[3], x-radius, y, z+radius, r, g, b, 0, 1);
+	make_point(tip, x, y+height, z, r, g, b, 0.5f, 0.5f);
+	for (uint32_t i = 0; i < 4; i++)
+		if (!add_triangle(vc, ic, base[i], base[(i+1)&3], tip))
+			return false;
+	return true;
+}
+
 static bool make_mesh(Island *island)
 {
-	float vertices[GRID_VERTICES][VERTEX_FLOATS];
-	uint16_t indices[GRID_INDICES];
+	uint32_t vc = 0, ic = 0;
+	// Água: plano azul abaixo da costa, grande o suficiente para cercar a ilha.
+	float water[4][VERTEX_FLOATS];
+	make_point(water[0], -20, -2.25f, -20, 0.10f, 0.42f, 0.68f, 0, 0);
+	make_point(water[1],  20, -2.25f, -20, 0.10f, 0.42f, 0.68f, 8, 0);
+	make_point(water[2],  20, -2.25f,  20, 0.08f, 0.34f, 0.60f, 8, 8);
+	make_point(water[3], -20, -2.25f,  20, 0.08f, 0.34f, 0.60f, 0, 8);
+	if (!add_quad(&vc, &ic, water[0], water[1], water[2], water[3]))
+		return false;
+
+	// Terreno 32x32 com areia, grama e encostas rochosas.
+	float grid[GRID_VERTICES][VERTEX_FLOATS];
 	for (uint32_t z = 0; z <= GRID_CELLS; z++) {
 		for (uint32_t x = 0; x <= GRID_CELLS; x++) {
 			const uint32_t i = z * (GRID_CELLS + 1) + x;
 			const float wx = ((float)x / GRID_CELLS - 0.5f) * ISLAND_SIZE;
 			const float wz = ((float)z / GRID_CELLS - 0.5f) * ISLAND_SIZE;
 			const float h = terrain_height(wx, wz);
-			vertices[i][0] = wx;
-			vertices[i][1] = h;
-			vertices[i][2] = wz;
-			terrain_colour(h, &vertices[i][3], &vertices[i][4], &vertices[i][5]);
-			vertices[i][6] = (float)x / 4.0f;
-			vertices[i][7] = (float)z / 4.0f;
+			float r, g, b;
+			terrain_colour(h, &r, &g, &b);
+			make_point(grid[i], wx, h, wz, r, g, b, (float)x / 4.0f, (float)z / 4.0f);
 		}
 	}
-	uint32_t n = 0;
 	for (uint32_t z = 0; z < GRID_CELLS; z++) {
 		for (uint32_t x = 0; x < GRID_CELLS; x++) {
-			const uint16_t a = (uint16_t)(z * (GRID_CELLS + 1) + x);
-			const uint16_t b = (uint16_t)(a + 1);
-			const uint16_t c = (uint16_t)(a + GRID_CELLS + 1);
-			const uint16_t d = (uint16_t)(c + 1);
-			indices[n++] = a; indices[n++] = c; indices[n++] = b;
-			indices[n++] = b; indices[n++] = c; indices[n++] = d;
+			const uint32_t a = z * (GRID_CELLS + 1) + x;
+			const uint32_t b = a + 1;
+			const uint32_t c = a + GRID_CELLS + 1;
+			const uint32_t d = c + 1;
+			if (!add_triangle(&vc, &ic, grid[a], grid[c], grid[b]) ||
+			    !add_triangle(&vc, &ic, grid[b], grid[c], grid[d]))
+				return false;
 		}
 	}
+
+	// Árvores low-poly: tronco cúbico e duas copas em camadas.
+	static const float trees[][2] = {
+		{-8,-7}, {-6,-2}, {-9,3}, {-5,7}, {-2,-8}, {1,-7},
+		{3,-4}, {7,-7}, {9,-2}, {8,4}, {5,8}, {1,7},
+		{-7,8}, {-10,0}, {10,7}, {-3,3}
+	};
+	for (uint32_t i = 0; i < sizeof trees / sizeof trees[0]; i++) {
+		const float x = trees[i][0], z = trees[i][1];
+		const float y = terrain_height(x, z);
+		if (!add_box(&vc, &ic, x, y + 0.65f, z, 0.18f, 0.65f, 0.18f,
+		             0.34f, 0.19f, 0.08f) ||
+		    !add_pyramid(&vc, &ic, x, y + 1.0f, z, 0.95f, 1.8f,
+		                 0.08f, 0.34f, 0.12f) ||
+		    !add_pyramid(&vc, &ic, x, y + 2.0f, z, 0.68f, 1.45f,
+		                 0.10f, 0.43f, 0.14f))
+			return false;
+	}
+
+	// Pedras facetadas espalhadas pela praia e pelas encostas.
+	static const float rocks[][2] = {
+		{-10,-5}, {-8,5}, {-4,-10}, {-1,9}, {4,-9}, {7,1},
+		{10,5}, {3,5}, {-6,1}, {0,-3}, {9,-5}, {-10,8}
+	};
+	for (uint32_t i = 0; i < sizeof rocks / sizeof rocks[0]; i++) {
+		const float x = rocks[i][0], z = rocks[i][1];
+		const float y = terrain_height(x, z) + 0.12f;
+		if (!add_pyramid(&vc, &ic, x, y, z, 0.42f + (i % 3) * 0.12f,
+		                 0.45f + (i % 2) * 0.22f, 0.39f, 0.40f, 0.36f))
+			return false;
+	}
+
+	// Vegetação baixa: pequenos tufos verdes em posições determinísticas.
+	for (uint32_t i = 0; i < 44; i++) {
+		const float x = -9.5f + (float)((i * 37) % 190) / 10.0f;
+		const float z = -9.0f + (float)((i * 61) % 180) / 10.0f;
+		const float y = terrain_height(x, z) + 0.04f;
+		if (!add_pyramid(&vc, &ic, x, y, z, 0.16f + (i % 3) * 0.04f,
+		                 0.22f + (i % 4) * 0.05f, 0.16f, 0.48f, 0.12f))
+			return false;
+	}
+
 	island->vertices = xsdk_gpu_alloc(VERTICES_BYTES);
 	island->indices = xsdk_gpu_alloc(INDICES_BYTES);
 	if (!island->vertices || !island->indices) {
-		xsdk_log_write("island: GPU mesh allocation failed");
+		xsdk_log_write("island: GPU scene allocation failed");
 		return false;
 	}
-	write_gpu(island->vertices, vertices, VERTICES_BYTES);
-	write_gpu(island->indices, indices, INDICES_BYTES);
+	island->index_count = ic;
+	write_gpu(island->vertices, scene_vertices, vc * STRIDE_BYTES);
+	write_gpu(island->indices, scene_indices, ic * 2);
+	xsdk_log_write("island: scene generated: %u vertices, %u indices",
+		(unsigned)vc, (unsigned)ic);
 	return true;
 }
 
@@ -216,7 +337,7 @@ static void draw(const Island *island, const Matrix *matrix, uint32_t address, u
 	xsdk_gpu_set_vertex_constants(CUBE_VERT_PUSH, matrix->m, CUBE_VERT_PUSH_REGISTERS);
 	xsdk_gpu_set_texture(CUBE_FRAG_SAMPLER_0_0, &island->texture, &island->sampler);
 	xsdk_gpu_set_vertices(0, xsdk_gpu_address(island->vertices), VERTICES_BYTES);
-	xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->indices), GRID_INDICES, false);
+	xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->indices), island->index_count, false);
 	xsdk_gpu_resolve(address, width, height, CLEAR_ARGB);
 }
 
@@ -293,5 +414,6 @@ static void log_checks(void)
 {
 	check("island: generated terrain grid fits 16-bit indices", GRID_VERTICES < 65536);
 	check("island: terrain has non-empty triangle geometry", GRID_INDICES > 0);
+	check("island: scene buffers fit 16-bit indices", SCENE_MAX_VERTICES < 65536);
 	xsdk_log_write("checks: %u passed, %u failed", (unsigned)passed_count, (unsigned)failed_count);
 }
