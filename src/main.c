@@ -197,6 +197,49 @@ static bool make_mesh(Island *island)
 		}
 	}
 
+	// Primeiro T-Rex low-poly: corpo, pescoço, cabeça, mandíbula,
+	// braços curtos, duas pernas e cauda segmentada.
+	{
+		const float tx = 0.0f, tz = -0.2f;
+		const float ground = terrain_height(tx, tz);
+		const float skin_r = 0.34f, skin_g = 0.43f, skin_b = 0.22f;
+		const float belly_r = 0.66f, belly_g = 0.61f, belly_b = 0.39f;
+		if (!add_box(&vc, &ic, tx, ground + 1.25f, tz,
+		             0.78f, 0.68f, 1.12f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx, ground + 1.88f, tz + 0.82f,
+		             0.43f, 0.66f, 0.42f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx, ground + 2.30f, tz + 1.22f,
+		             0.58f, 0.43f, 0.66f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx, ground + 1.99f, tz + 1.55f,
+		             0.49f, 0.13f, 0.58f, belly_r, belly_g, belly_b) ||
+		    !add_box(&vc, &ic, tx, ground + 1.48f, tz + 1.05f,
+		             0.20f, 0.22f, 0.28f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx - 0.49f, ground + 1.48f, tz + 0.78f,
+		             0.16f, 0.28f, 0.18f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx + 0.49f, ground + 1.48f, tz + 0.78f,
+		             0.16f, 0.28f, 0.18f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx - 0.43f, ground + 0.52f, tz - 0.35f,
+		             0.28f, 0.58f, 0.34f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx + 0.43f, ground + 0.52f, tz - 0.35f,
+		             0.28f, 0.58f, 0.34f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx - 0.43f, ground + 0.12f, tz + 0.02f,
+		             0.34f, 0.13f, 0.48f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx + 0.43f, ground + 0.12f, tz + 0.02f,
+		             0.34f, 0.13f, 0.48f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx, ground + 1.43f, tz - 1.35f,
+		             0.57f, 0.43f, 0.72f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx, ground + 1.35f, tz - 2.15f,
+		             0.36f, 0.29f, 0.60f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx, ground + 1.29f, tz - 2.77f,
+		             0.17f, 0.17f, 0.43f, skin_r, skin_g, skin_b) ||
+		    !add_box(&vc, &ic, tx - 0.36f, ground + 2.42f, tz + 1.72f,
+		             0.09f, 0.09f, 0.07f, 0.95f, 0.82f, 0.22f) ||
+		    !add_box(&vc, &ic, tx + 0.36f, ground + 2.42f, tz + 1.72f,
+		             0.09f, 0.09f, 0.07f, 0.95f, 0.82f, 0.22f))
+			return false;
+		xsdk_log_write("trex: low-poly body, head, jaw, arms, legs and tail generated");
+	}
+
 	// Árvores low-poly: tronco cúbico e duas copas em camadas.
 	static const float trees[][2] = {
 		{-8,-7}, {-6,-2}, {-9,3}, {-5,7}, {-2,-8}, {1,-7},
