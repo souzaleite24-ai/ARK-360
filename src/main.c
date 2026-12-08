@@ -18,9 +18,8 @@ enum {
     CLEAR_ARGB = 0xFF17351F,
 };
 
-static void run(void)
+static void run(uint32_t width, uint32_t height)
 {
-    uint32_t frame = 0;
 
     for (;;) {
         INPUT_STATE input = { 0 };
@@ -40,9 +39,8 @@ static void run(void)
 
         // Nesta etapa, apenas limpamos o quadro. O renderizador 3D será
         // adicionado depois que o bootstrap estiver validado no hardware.
-        xsdk_gpu_resolve(address, 1280, 720, CLEAR_ARGB);
+        xsdk_gpu_resolve(address, width, height, CLEAR_ARGB);
         xsdk_present_end();
-        ++frame;
     }
 }
 
@@ -78,7 +76,7 @@ int main(void)
     xsdk_log_write("ARK-360: vídeo iniciado em %ux%u",
                    (unsigned)width, (unsigned)height);
 
-    run();
+    run(width, height);
 
     xsdk_present_close();
     status = xsdk_gpu_close();
