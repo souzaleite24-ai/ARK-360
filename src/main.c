@@ -344,16 +344,16 @@ static void draw(const Island *island, const Matrix *matrix, uint32_t address, u
 static void run(const Island *island, uint32_t width, uint32_t height)
 {
 	float yaw = 0.0f;
-	float pitch = -0.72f;
+	float pitch = 0.72f;
 	for (;;) {
 		INPUT_STATE input = { 0 };
 		if (XamInputGetState(0, 0, &input) == ERROR_SUCCESS &&
 			(input.gamepad.buttons & INPUT_GAMEPAD_BACK))
 			break;
 		yaw += TURN_PER_FRAME * stick(input.gamepad.thumb_lx);
-		pitch -= TURN_PER_FRAME * stick(input.gamepad.thumb_ly);
-		if (pitch < -1.25f) pitch = -1.25f;
-		if (pitch > -0.25f) pitch = -0.25f;
+		pitch += TURN_PER_FRAME * stick(input.gamepad.thumb_ly);
+		if (pitch < 0.25f) pitch = 0.25f;
+		if (pitch > 1.25f) pitch = 1.25f;
 		uint32_t address;
 		const NTSTATUS status = xsdk_present_begin(&address, BEGIN_TIMEOUT_MS);
 		if (!NT_SUCCESS(status)) {
