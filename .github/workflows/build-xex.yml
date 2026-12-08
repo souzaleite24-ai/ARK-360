@@ -28,7 +28,7 @@ jobs:
       - name: Build XSDK PowerPC toolchain
         run: |
           git clone https://github.com/xenosworks/xsdk.git "$HOME/xsdk"
-          PREFIX="$HOME/xsdk-gcc" WORK="$HOME/xsdk-gcc-work" JOBS=2 "$HOME/xsdk/tools/toolchain/build.sh"
+          PREFIX="$HOME/xsdk-gcc" WORK="$HOME/xsdk-gcc-work" JOBS=2 bash "$HOME/xsdk/tools/toolchain/build.sh"
 
       - name: Build XSDK runtime
         run: |
