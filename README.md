@@ -2,7 +2,7 @@
 
 Projeto independente de sobrevivência 3D inspirado em jogos de exploração com dinossauros, desenvolvido para Xbox 360 desbloqueado (RGH/JTAG).
 
-> **Estado atual:** estrutura inicial do projeto. Ainda não é um port do ARK: Survival Evolved e ainda não contém um jogo completo ou um pacote GOD/XBLA.
+> **Estado atual:** primeiro protótipo de renderização 3D (cubo texturizado com profundidade e câmera controlada pelo analógico esquerdo). Ainda não é um port do ARK: Survival Evolved e ainda não contém ilha, dinossauros ou pacote GOD/XBLA.
 
 ## Plataforma e tecnologia
 
@@ -16,13 +16,14 @@ O XSDK gera títulos `.xex` não assinados para consoles RGH/JTAG. Não funciona
 
 ## Plano de desenvolvimento
 
-1. **Bootstrap:** iniciar o título, abrir vídeo e ler o controle.
-2. **Protótipo 3D:** câmera, terreno simples, iluminação econômica e personagem.
-3. **Mundo:** ilha compacta, água, vegetação e pontos de interesse.
-4. **Criaturas:** primeiro dinossauro, animações simples e comportamento básico.
-5. **Sobrevivência:** vida, fome, coleta, inventário e fabricação.
-6. **Construção e domesticação:** sistemas básicos de abrigo e interação com criaturas.
-7. **Otimização e empacotamento:** testes no console real e avaliação de formatos de distribuição.
+1. **Bootstrap:** concluído; iniciar o título, abrir vídeo e ler o controle.
+2. **Prova 3D:** cubo texturizado com profundidade e rotação pela alavanca esquerda; primeira cena de GPU para validar o pipeline.
+3. **Protótipo de mundo:** câmera em terceira pessoa, terreno simples, iluminação econômica e personagem.
+4. **Mundo:** ilha compacta, água, vegetação e pontos de interesse.
+5. **Criaturas:** primeiro dinossauro, animações simples e comportamento básico.
+6. **Sobrevivência:** vida, fome, coleta, inventário e fabricação.
+7. **Construção e domesticação:** sistemas básicos de abrigo e interação com criaturas.
+8. **Otimização e empacotamento:** testes no console real e avaliação de formatos de distribuição.
 
 ## Compilar
 
