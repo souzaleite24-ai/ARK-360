@@ -23,7 +23,9 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev curl xz-utils patch python3 cmake ninja-build git
+          sudo apt-get install -y build-essential bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev curl xz-utils patch python3 cmake ninja-build git glslang-tools
+          sudo ln -sf "$(command -v glslangValidator)" /usr/local/bin/glslang
+          glslang --version
 
       - name: Build XSDK PowerPC toolchain
         run: |
