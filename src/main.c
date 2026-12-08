@@ -62,7 +62,6 @@ typedef struct {
 	volatile uint32_t *indices;
 } Island;
 
-static void check_frame(uint32_t address, uint32_t width, uint32_t height);
 static void log_checks(void);
 
 static void write_gpu(volatile uint32_t *memory, const void *data, uint32_t size_bytes)
