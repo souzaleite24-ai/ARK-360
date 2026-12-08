@@ -2,7 +2,7 @@
 
 Projeto independente de sobrevivência 3D inspirado em jogos de exploração com dinossauros, desenvolvido para Xbox 360 desbloqueado (RGH/JTAG).
 
-> **Estado atual:** primeiro protótipo de renderização 3D (cubo texturizado com profundidade e câmera controlada pelo analógico esquerdo). Ainda não é um port do ARK: Survival Evolved e ainda não contém ilha, dinossauros ou pacote GOD/XBLA.
+> **Estado atual:** protótipo inicial de ilha 3D procedural: malha de terreno 32×32, relevo com colinas, cores por altitude, textura repetida, teste de profundidade e câmera giratória pelo analógico esquerdo. Ainda não contém água, vegetação, personagem ou dinossauros; também não é um port do ARK: Survival Evolved nem um pacote GOD/XBLA.
 
 ## Plataforma e tecnologia
 
@@ -17,12 +17,12 @@ O XSDK gera títulos `.xex` não assinados para consoles RGH/JTAG. Não funciona
 ## Plano de desenvolvimento
 
 1. **Bootstrap:** concluído; iniciar o título, abrir vídeo e ler o controle.
-2. **Prova 3D:** cubo texturizado com profundidade e rotação pela alavanca esquerda; primeira cena de GPU para validar o pipeline.
-3. **Protótipo de mundo:** câmera em terceira pessoa, terreno simples, iluminação econômica e personagem.
-4. **Mundo:** ilha compacta, água, vegetação e pontos de interesse.
-5. **Criaturas:** primeiro dinossauro, animações simples e comportamento básico.
-6. **Sobrevivência:** vida, fome, coleta, inventário e fabricação.
-7. **Construção e domesticação:** sistemas básicos de abrigo e interação com criaturas.
+2. **Prova 3D:** concluída; cubo texturizado validou o pipeline gráfico.
+3. **Terreno da ilha:** primeira versão implementada; grade 32×32 com relevo procedural e cores por altitude.
+4. **Cenário:** adicionar água, praia, vegetação, rochas, iluminação e colisões.
+5. **Personagem e câmera:** implementar personagem jogável e câmera em terceira pessoa.
+6. **T-Rex:** adicionar modelo 3D próprio, esqueleto, animações e comportamento básico.
+7. **Sobrevivência:** vida, fome, coleta, inventário e fabricação.
 8. **Otimização e empacotamento:** testes no console real e avaliação de formatos de distribuição.
 
 ## Compilar
