@@ -190,7 +190,7 @@ static bool add_pyramid(uint32_t *vc, uint32_t *ic, float x, float y, float z,
 static bool add_ellipsoid(uint32_t *vc, uint32_t *ic, float x, float y, float z,
                           float rx, float ry, float rz, float r, float g, float b)
 {
-	const uint32_t rings = 8, segments = 12;
+	const uint32_t rings = 3, segments = 8;
 	float top[VERTEX_FLOATS], bottom[VERTEX_FLOATS];
 	make_point(top,x,y+ry,z,r,g,b,0.5f,0.0f);
 	make_point(bottom,x,y-ry,z,r,g,b,0.5f,1.0f);
