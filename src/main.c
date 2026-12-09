@@ -46,6 +46,22 @@ static const float FIELD_OF_VIEW = 1.0f;
 static const float NEAR = 0.1f;
 static const float FAR = 100.0f;
 static const float ISLAND_SIZE = 24.0f;
+static const uint32_t TREE_COUNT = 16;
+static const uint32_t ROCK_COUNT = 12;
+static const uint32_t BUSH_COUNT = 44;
+static const uint32_t HUNGER_INTERVAL_FRAMES = 1800;
+static const uint32_t STARVATION_INTERVAL_FRAMES = 300;
+
+static const float resource_trees[16][2] = {
+	{-8,-7}, {-6,-2}, {-9,3}, {-5,7}, {-2,-8}, {1,-7},
+	{3,-4}, {7,-7}, {9,-2}, {8,4}, {5,8}, {1,7},
+	{-7,8}, {-10,0}, {10,7}, {-3,3}
+};
+static const float resource_rocks[12][2] = {
+	{-10,-5}, {-8,5}, {-4,-10}, {-1,9}, {4,-9}, {7,1},
+	{10,5}, {3,5}, {-6,1}, {0,-3}, {9,-5}, {-10,8}
+};
+
 
 static const XsdkVertexElement layout[] = {
 	{ .usage = XSDK_USAGE_POSITION, .format = XSDK_VERTEX_FLOAT3, .offset_bytes = 0 },
@@ -453,17 +469,106 @@ static void draw(const Island *island, const Matrix *matrix, const Matrix *playe
 	xsdk_gpu_resolve(address, width, height, CLEAR_ARGB);
 }
 
+
+static float distance_squared(float ax, float az, float bx, float bz)
+{
+	const float dx = ax - bx, dz = az - bz;
+	return dx * dx + dz * dz;
+}
+
+/* X coleta o recurso próximo; cada árvore/pedra/moita só pode ser colhida uma vez. */
+static void gather_resource(float x, float z, bool *trees, bool *rocks,
+                            bool *bushes, uint32_t *wood, uint32_t *stone,
+                            uint32_t *fiber, uint32_t *berries)
+{
+	for (uint32_t i = 0; i < TREE_COUNT; i++) {
+		if (!trees[i] && distance_squared(x, z, resource_trees[i][0], resource_trees[i][1]) < 2.25f) {
+			trees[i] = true; *wood += 3; *fiber += 1;
+			xsdk_log_write("gather: +3 madeira, +1 fibra | total madeira=%u fibra=%u",
+				(unsigned)*wood, (unsigned)*fiber);
+			return;
+		}
+	}
+	for (uint32_t i = 0; i < ROCK_COUNT; i++) {
+		if (!rocks[i] && distance_squared(x, z, resource_rocks[i][0], resource_rocks[i][1]) < 1.8f) {
+			rocks[i] = true; *stone += 2;
+			xsdk_log_write("gather: +2 pedra | total pedra=%u", (unsigned)*stone);
+			return;
+		}
+	}
+	for (uint32_t i = 0; i < BUSH_COUNT; i++) {
+		const float bx = -9.5f + (float)((i * 37) % 190) / 10.0f;
+		const float bz = -9.0f + (float)((i * 61) % 180) / 10.0f;
+		if (!bushes[i] && distance_squared(x, z, bx, bz) < 1.0f) {
+			bushes[i] = true; *fiber += 1; *berries += 2;
+			xsdk_log_write("gather: +1 fibra, +2 frutas | total fibra=%u frutas=%u",
+				(unsigned)*fiber, (unsigned)*berries);
+			return;
+		}
+	}
+	xsdk_log_write("gather: nenhum recurso ao alcance; aproxime-se de uma arvore, pedra ou moita");
+}
+
 static void run(const Island *island, uint32_t width, uint32_t height)
 {
 	float camera_yaw = 0.0f;
 	float camera_pitch = 0.48f;
 	float player_x = -4.5f, player_z = -4.5f;
 	float player_heading = 0.0f;
+	uint32_t health = 100, hunger = 100, wood = 0, stone = 0, fiber = 0, berries = 0;
+	uint32_t hunger_frames = 0, starvation_frames = 0;
+	uint32_t frame_count = 0;
+	bool was_gather_pressed = false, was_eat_pressed = false;
+	bool gathered_trees[TREE_COUNT] = { false };
+	bool gathered_rocks[ROCK_COUNT] = { false };
+	bool gathered_bushes[BUSH_COUNT] = { false };
+	xsdk_log_write("survival: vida=100 fome=100 | X coleta, Y come frutas");
 	for (;;) {
 		INPUT_STATE input = { 0 };
 		if (XamInputGetState(0, 0, &input) == ERROR_SUCCESS &&
 			(input.gamepad.buttons & INPUT_GAMEPAD_BACK))
 			break;
+
+		frame_count++;
+		const bool gather_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_X) != 0;
+		const bool eat_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_Y) != 0;
+		if (gather_pressed && !was_gather_pressed)
+			gather_resource(player_x, player_z, gathered_trees, gathered_rocks,
+				gathered_bushes, &wood, &stone, &fiber, &berries);
+		if (eat_pressed && !was_eat_pressed) {
+			if (berries > 0 && hunger < 100) {
+				berries--;
+				hunger = hunger > 80 ? 100 : hunger + 20;
+				xsdk_log_write("survival: comeu 1 fruta | fome=%u frutas=%u",
+					(unsigned)hunger, (unsigned)berries);
+			} else {
+				xsdk_log_write("survival: sem frutas ou fome ja esta cheia");
+			}
+		}
+		was_gather_pressed = gather_pressed;
+		was_eat_pressed = eat_pressed;
+		if (++hunger_frames >= HUNGER_INTERVAL_FRAMES) {
+			hunger_frames = 0;
+			if (hunger > 0) hunger--;
+			if (hunger % 10 == 0)
+				xsdk_log_write("survival: vida=%u fome=%u", (unsigned)health, (unsigned)hunger);
+		}
+		if (hunger == 0) {
+			if (++starvation_frames >= STARVATION_INTERVAL_FRAMES) {
+				starvation_frames = 0;
+				if (health > 0) health--;
+				if (health == 0) {
+					xsdk_log_write("survival: sobrevivente desmaiou; reinicie para tentar novamente");
+					return;
+				}
+			}
+		} else {
+			starvation_frames = 0;
+		}
+		if (frame_count % 3600 == 0)
+			xsdk_log_write("inventory: madeira=%u pedra=%u fibra=%u frutas=%u | vida=%u fome=%u",
+				(unsigned)wood, (unsigned)stone, (unsigned)fiber, (unsigned)berries,
+				(unsigned)health, (unsigned)hunger);
 
 		// Analógico direito controla a câmera; esquerdo movimenta o sobrevivente.
 		camera_yaw += TURN_PER_FRAME * stick(input.gamepad.thumb_rx);
