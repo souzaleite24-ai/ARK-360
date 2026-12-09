@@ -40,7 +40,8 @@ enum {
 
 static const int32_t STICK_DEAD_ZONE = 8000;
 static const float TURN_PER_FRAME = 0.035f;
-static const float CAMERA_DISTANCE = 24.0f;
+static const float CAMERA_DISTANCE = 9.0f;
+static const float PLAYER_SPEED = 0.085f;
 static const float FIELD_OF_VIEW = 1.0f;
 static const float NEAR = 0.1f;
 static const float FAR = 100.0f;
@@ -63,6 +64,9 @@ typedef struct {
 	volatile uint32_t *vertices;
 	volatile uint32_t *indices;
 	uint32_t index_count;
+	volatile uint32_t *player_vertices;
+	volatile uint32_t *player_indices;
+	uint32_t player_index_count;
 } Island;
 
 static void log_checks(void);
@@ -290,8 +294,28 @@ static bool make_mesh(Island *island)
 	island->index_count = ic;
 	write_gpu(island->vertices, scene_vertices, vc * STRIDE_BYTES);
 	write_gpu(island->indices, scene_indices, ic * 2);
+
+	// Malha independente do sobrevivente para permitir movimento sem deslocar a ilha.
+	vc = 0; ic = 0;
+	if (!add_box(&vc, &ic, 0, 1.05f, 0, 0.34f, 0.55f, 0.22f, 0.42f, 0.25f, 0.12f) ||
+	    !add_box(&vc, &ic, 0, 1.78f, 0.08f, 0.27f, 0.27f, 0.25f, 0.72f, 0.52f, 0.35f) ||
+	    !add_box(&vc, &ic, -0.20f, 0.48f, 0, 0.14f, 0.48f, 0.16f, 0.18f, 0.20f, 0.24f) ||
+	    !add_box(&vc, &ic, 0.20f, 0.48f, 0, 0.14f, 0.48f, 0.16f, 0.18f, 0.20f, 0.24f) ||
+	    !add_box(&vc, &ic, -0.43f, 1.08f, 0.02f, 0.12f, 0.42f, 0.14f, 0.62f, 0.43f, 0.28f) ||
+	    !add_box(&vc, &ic, 0.43f, 1.08f, 0.02f, 0.12f, 0.42f, 0.14f, 0.62f, 0.43f, 0.28f))
+		return false;
+	island->player_vertices = xsdk_gpu_alloc(512 * STRIDE_BYTES);
+	island->player_indices = xsdk_gpu_alloc(512 * 2);
+	if (!island->player_vertices || !island->player_indices) {
+		xsdk_log_write("survivor: GPU allocation failed");
+		return false;
+	}
+	island->player_index_count = ic;
+	write_gpu(island->player_vertices, scene_vertices, vc * STRIDE_BYTES);
+	write_gpu(island->player_indices, scene_indices, ic * 2);
+	xsdk_log_write("survivor: player mesh generated: %u vertices", (unsigned)vc);
 	xsdk_log_write("island: scene generated: %u vertices, %u indices",
-		(unsigned)vc, (unsigned)ic);
+		(unsigned)(GRID_VERTICES + vc), (unsigned)island->index_count);
 	return true;
 }
 
@@ -350,18 +374,32 @@ static Matrix multiply(const Matrix *a, const Matrix *b)
 	return product;
 }
 
-static Matrix island_matrix(float yaw, float pitch, float aspect)
+static Matrix translation(float x, float y, float z)
+{
+	const Matrix t = { { 1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1 } };
+	return t;
+}
+
+static Matrix rotation_y(float angle)
+{
+	const float c = cosf(angle), s = sinf(angle);
+	const Matrix r = { { c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1 } };
+	return r;
+}
+
+static Matrix island_matrix(float yaw, float pitch, float player_x, float player_y, float player_z, float aspect)
 {
 	const float f = 1.0f / tanf(FIELD_OF_VIEW / 2.0f);
 	const float fz = FAR / (NEAR - FAR);
 	const Matrix perspective = { { f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, fz, -1, 0, 0, NEAR * fz, 0 } };
-	const Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -CAMERA_DISTANCE, 1 } };
+	const Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.15f, -CAMERA_DISTANCE, 1 } };
 	const float cp = cosf(pitch), sp = sinf(pitch);
 	const Matrix turn_x = { { 1, 0, 0, 0, 0, cp, sp, 0, 0, -sp, cp, 0, 0, 0, 0, 1 } };
 	const float cy = cosf(yaw), sy = sinf(yaw);
 	const Matrix turn_y = { { cy, 0, -sy, 0, 0, 1, 0, 0, sy, 0, cy, 0, 0, 0, 0, 1 } };
 	const Matrix turned = multiply(&turn_x, &turn_y);
-	const Matrix placed = multiply(&away, &turned);
+	const Matrix camera_rotation = multiply(&turned, &translation(-player_x, -player_y, -player_z));
+	const Matrix placed = multiply(&away, &camera_rotation);
 	return multiply(&perspective, &placed);
 }
 
@@ -370,7 +408,7 @@ static float stick(int16_t value)
 	return value > STICK_DEAD_ZONE || value < -STICK_DEAD_ZONE ? value / 32768.0f : 0.0f;
 }
 
-static void draw(const Island *island, const Matrix *matrix, uint32_t address, uint32_t width, uint32_t height)
+static void draw(const Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height)
 {
 	xsdk_gpu_set_target(width, height);
 	xsdk_gpu_set_depth_stencil(&island->depth);
@@ -381,37 +419,69 @@ static void draw(const Island *island, const Matrix *matrix, uint32_t address, u
 	xsdk_gpu_set_texture(CUBE_FRAG_SAMPLER_0_0, &island->texture, &island->sampler);
 	xsdk_gpu_set_vertices(0, xsdk_gpu_address(island->vertices), VERTICES_BYTES);
 	xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->indices), island->index_count, false);
+	xsdk_gpu_set_vertex_constants(CUBE_VERT_PUSH, player_matrix->m, CUBE_VERT_PUSH_REGISTERS);
+	xsdk_gpu_set_vertices(0, xsdk_gpu_address(island->player_vertices), 512 * STRIDE_BYTES);
+	xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->player_indices), island->player_index_count, false);
 	xsdk_gpu_resolve(address, width, height, CLEAR_ARGB);
 }
 
 static void run(const Island *island, uint32_t width, uint32_t height)
 {
-	float yaw = 0.0f;
-	float pitch = 0.72f;
+	float camera_yaw = 0.0f;
+	float camera_pitch = 0.48f;
+	float player_x = -4.5f, player_z = -4.5f;
+	float player_heading = 0.0f;
 	for (;;) {
 		INPUT_STATE input = { 0 };
 		if (XamInputGetState(0, 0, &input) == ERROR_SUCCESS &&
 			(input.gamepad.buttons & INPUT_GAMEPAD_BACK))
 			break;
-		yaw += TURN_PER_FRAME * stick(input.gamepad.thumb_lx);
-		pitch += TURN_PER_FRAME * stick(input.gamepad.thumb_ly);
-		if (pitch < 0.25f) pitch = 0.25f;
-		if (pitch > 1.25f) pitch = 1.25f;
+
+		// Analógico direito controla a câmera; esquerdo movimenta o sobrevivente.
+		camera_yaw += TURN_PER_FRAME * stick(input.gamepad.thumb_rx);
+		camera_pitch -= TURN_PER_FRAME * stick(input.gamepad.thumb_ry);
+		if (camera_pitch < 0.20f) camera_pitch = 0.20f;
+		if (camera_pitch > 0.95f) camera_pitch = 0.95f;
+
+		float move_x = stick(input.gamepad.thumb_lx);
+		float move_z = stick(input.gamepad.thumb_ly);
+		const float move_length = sqrtf(move_x * move_x + move_z * move_z);
+		if (move_length > 0.001f) {
+			move_x /= move_length;
+			move_z /= move_length;
+			const float world_x = move_x * cosf(camera_yaw) + move_z * sinf(camera_yaw);
+			const float world_z = -move_x * sinf(camera_yaw) + move_z * cosf(camera_yaw);
+			player_x += world_x * PLAYER_SPEED;
+			player_z += world_z * PLAYER_SPEED;
+			player_heading = atan2f(world_x, world_z);
+		}
+		if (player_x < -10.0f) player_x = -10.0f;
+		if (player_x > 10.0f) player_x = 10.0f;
+		if (player_z < -10.0f) player_z = -10.0f;
+		if (player_z > 10.0f) player_z = 10.0f;
+
+		const float ground = terrain_height(player_x, player_z);
+		const Matrix view = island_matrix(camera_yaw, camera_pitch, player_x, ground, player_z,
+			(float)width / (float)height);
+		const Matrix player_translation = translation(player_x, ground, player_z);
+		const Matrix player_rotation = rotation_y(player_heading);
+		const Matrix player_world = multiply(&player_translation, &player_rotation);
+		const Matrix player_matrix = multiply(&view, &player_world);
+
 		uint32_t address;
 		const NTSTATUS status = xsdk_present_begin(&address, BEGIN_TIMEOUT_MS);
 		if (!NT_SUCCESS(status)) {
 			xsdk_log_write("island: present begin failed: 0x%08X", (unsigned)status);
 			return;
 		}
-		const Matrix matrix = island_matrix(yaw, pitch, (float)width / (float)height);
-		draw(island, &matrix, address, width, height);
+		draw(island, &view, &player_matrix, address, width, height);
 		xsdk_present_end();
 	}
 }
 
 int main(void)
 {
-	xsdk_log_write("ARK-360: procedural island prototype; left stick rotates camera; Back exits");
+	xsdk_log_write("ARK-360: third-person survival prototype; left stick moves, right stick camera, Back exits");
 	const NTSTATUS splash = xsdk_splash_show(SPLASH_MS);
 	if (!NT_SUCCESS(splash))
 		xsdk_log_write("island: splash failed: 0x%08X", (unsigned)splash);
@@ -432,6 +502,8 @@ int main(void)
 	run(&island, width, height);
 	xsdk_present_close();
 	xsdk_texture_free(&island.texture);
+	xsdk_gpu_free(island.player_indices);
+	xsdk_gpu_free(island.player_vertices);
 	xsdk_gpu_free(island.indices);
 	xsdk_gpu_free(island.vertices);
 	xsdk_shader_free(&island.pixel);
