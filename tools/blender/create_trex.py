@@ -177,6 +177,23 @@ action("TREX_ATTACK",[1,6,12,18,24],[
  {"head":(0,0,0),"jaw":(0,0,0),"neck":(0,0,0),"body":(0,0,0)}
 ])
 
+# Validate the articulated asset before export; fail CI if a part/action is missing.
+required_bones={"root","body","neck","head","jaw","tail_1","tail_2","tail_3",
+                "leg_L","shin_L","leg_R","shin_R","arm_L","arm_R"}
+required_actions={"TREX_WALK","TREX_RUN","TREX_ROAR","TREX_ATTACK"}
+missing_bones=required_bones-set(arm.data.bones.keys())
+missing_actions=required_actions-set(a.name for a in bpy.data.actions)
+if missing_bones or missing_actions:
+    raise RuntimeError("T-Rex rig incomplete: bones=%s actions=%s" %
+                       (sorted(missing_bones),sorted(missing_actions)))
+# Every visible body component must be weighted to a valid rig bone.
+for obj in [o for o in bpy.context.scene.objects if o.type=="MESH"]:
+    if not any(m.type=="ARMATURE" and m.object==arm for m in obj.modifiers):
+        raise RuntimeError("Mesh part is not rigged: "+obj.name)
+print("TREX_VALIDATION bones=%d meshes=%d actions=%s" %
+      (len(required_bones),len([o for o in bpy.context.scene.objects if o.type=="MESH"]),
+       ",".join(sorted(required_actions))))
+
 # Set a neutral walk pose preview, camera, lights, and save the editable rigged project.
 arm.animation_data.action=bpy.data.actions.get("TREX_WALK")
 bpy.context.scene.frame_start=1; bpy.context.scene.frame_end=33; bpy.context.scene.frame_set(1)
