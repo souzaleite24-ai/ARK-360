@@ -408,6 +408,33 @@ static float stick(int16_t value)
 	return value > STICK_DEAD_ZONE || value < -STICK_DEAD_ZONE ? value / 32768.0f : 0.0f;
 }
 
+/* Colisoes circulares simples para manter o sobrevivente dentro do mundo.
+ * Os raios deixam uma pequena folga visual em torno dos objetos low-poly. */
+static bool blocked_position(float x, float z)
+{
+	static const float obstacles[][3] = {
+		/* arvores: x, z, raio */
+		{-8,-7,0.72f}, {-6,-2,0.72f}, {-9,3,0.72f}, {-5,7,0.72f},
+		{-2,-8,0.72f}, {1,-7,0.72f}, {3,-4,0.72f}, {7,-7,0.72f},
+		{9,-2,0.72f}, {8,4,0.72f}, {5,8,0.72f}, {1,7,0.72f},
+		{-7,8,0.72f}, {-10,0,0.72f}, {10,7,0.72f}, {-3,3,0.72f},
+		/* pedras */
+		{-10,-5,0.58f}, {-8,5,0.58f}, {-4,-10,0.58f}, {-1,9,0.58f},
+		{4,-9,0.58f}, {7,1,0.58f}, {10,5,0.58f}, {3,5,0.58f},
+		{-6,1,0.58f}, {0,-3,0.58f}, {9,-5,0.58f}, {-10,8,0.58f},
+		/* T-Rex: impede atravessar o corpo */
+		{0.0f,-0.2f,1.55f}
+	};
+	for (uint32_t i = 0; i < sizeof obstacles / sizeof obstacles[0]; i++) {
+		const float dx = x - obstacles[i][0];
+		const float dz = z - obstacles[i][1];
+		const float radius = obstacles[i][2];
+		if (dx * dx + dz * dz < radius * radius)
+			return true;
+	}
+	return false;
+}
+
 static void draw(const Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height)
 {
 	xsdk_gpu_set_target(width, height);
@@ -451,8 +478,13 @@ static void run(const Island *island, uint32_t width, uint32_t height)
 			move_z /= move_length;
 			const float world_x = move_x * cosf(camera_yaw) + move_z * sinf(camera_yaw);
 			const float world_z = -move_x * sinf(camera_yaw) + move_z * cosf(camera_yaw);
-			player_x += world_x * PLAYER_SPEED;
-			player_z += world_z * PLAYER_SPEED;
+			const float next_x = player_x + world_x * PLAYER_SPEED;
+			const float next_z = player_z + world_z * PLAYER_SPEED;
+			/* Testa eixos separadamente para permitir deslizar junto aos obstaculos. */
+			if (!blocked_position(next_x, player_z))
+				player_x = next_x;
+			if (!blocked_position(player_x, next_z))
+				player_z = next_z;
 			player_heading = atan2f(world_x, world_z);
 		}
 		if (player_x < -10.0f) player_x = -10.0f;
