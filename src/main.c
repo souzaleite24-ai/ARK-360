@@ -398,7 +398,8 @@ static Matrix island_matrix(float yaw, float pitch, float player_x, float player
 	const float cy = cosf(yaw), sy = sinf(yaw);
 	const Matrix turn_y = { { cy, 0, -sy, 0, 0, 1, 0, 0, sy, 0, cy, 0, 0, 0, 0, 1 } };
 	const Matrix turned = multiply(&turn_x, &turn_y);
-	const Matrix camera_rotation = multiply(&turned, &translation(-player_x, -player_y, -player_z));
+	const Matrix player_translation = translation(-player_x, -player_y, -player_z);
+	const Matrix camera_rotation = multiply(&turned, &player_translation);
 	const Matrix placed = multiply(&away, &camera_rotation);
 	return multiply(&perspective, &placed);
 }
