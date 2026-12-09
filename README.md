@@ -66,3 +66,14 @@ O código C# do arquivo Survival360 não é compatível diretamente com o execut
 - Save versionado do estado e compressão RLE para dados de mundo.
 
 Esta primeira integração adiciona o núcleo lógico e verificações automáticas ao executável. A ligação aos comandos e à interface do jogo (minerar, construir, fabricar, domar e salvar no armazenamento do console), assim como geração voxel completa, IA e renderização por chunks, continuará em etapas separadas e precisará de validação no Xbox 360.
+
+## T-Rex 3D animado (primeira versão)
+
+Foi adicionado `tools/blender/create_trex.py`, um gerador de modelo 3D articulado para Blender. Ele cria um T-Rex low-poly com rig e quatro ações separadas: `TREX_WALK`, `TREX_RUN`, `TREX_ROAR` e `TREX_ATTACK`.
+
+### Gerar os arquivos 3D
+1. Abra o Blender 3.x ou 4.x.
+2. Execute o script `tools/blender/create_trex.py` pelo menu Scripting, ou no terminal: `blender --background --python tools/blender/create_trex.py`.
+3. O script salva `ARK360_TREX.blend` e `ARK360_TREX.fbx` na pasta de trabalho do Blender.
+
+O FBX é um arquivo intermediário de criação, não um asset que o XEX atual carrega diretamente. O próximo passo técnico é converter malha, materiais, pesos e animações para um formato binário leve compatível com o renderizador do ARK-360. A imagem enviada serve como referência visual; o gerador cria uma primeira versão low-poly articulada, ainda não uma reprodução fotorealista da imagem.
