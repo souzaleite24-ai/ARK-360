@@ -1,6 +1,6 @@
 # Blender 3.x/4.x script - generates an animated, game-ready first-pass T-Rex.
 # Run: blender --background --python tools/blender/create_trex.py
-import bpy, math
+import bpy, math, os
 from mathutils import Vector
 
 # Clean scene
@@ -185,7 +185,7 @@ arm.select_set(True)
 for o in bpy.context.scene.objects:
     if o.type=='MESH': o.select_set(True)
 bpy.context.view_layer.objects.active=arm
-bpy.ops.wm.save_as_mainfile(filepath="//ARK360_TREX.blend")
+bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(os.path.join(os.getcwd(),"ARK360_TREX.blend")) )
 # FBX export carries armature and all actions for later conversion to the ARK-360 runtime mesh format.
-bpy.ops.export_scene.fbx(filepath="//ARK360_TREX.fbx",use_selection=True,object_types={'ARMATURE','MESH'},add_leaf_bones=False,bake_anim=True,bake_anim_use_all_actions=True,bake_anim_simplify_factor=1.0)
+bpy.ops.export_scene.fbx(filepath=os.path.abspath(os.path.join(os.getcwd(),"ARK360_TREX.fbx")),use_selection=True,object_types={'ARMATURE','MESH'},add_leaf_bones=False,bake_anim=True,bake_anim_use_all_actions=True,bake_anim_simplify_factor=1.0)
 print("ARK-360 T-Rex rig and actions exported: TREX_WALK, TREX_RUN, TREX_ROAR, TREX_ATTACK.")
