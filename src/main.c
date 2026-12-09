@@ -83,6 +83,8 @@ typedef struct {
 	volatile uint32_t *player_vertices;
 	volatile uint32_t *player_indices;
 	uint32_t player_index_count;
+	volatile uint32_t *ui_vertices;
+	volatile uint32_t *ui_indices;
 } Island;
 
 static void log_checks(void);
@@ -328,6 +330,12 @@ static bool make_mesh(Island *island)
 	}
 	island->player_index_count = ic;
 	write_gpu(island->player_vertices, scene_vertices, vc * STRIDE_BYTES);
+	island->ui_vertices = xsdk_gpu_alloc(1024 * STRIDE_BYTES);
+	island->ui_indices = xsdk_gpu_alloc(1024 * 2);
+	if (!island->ui_vertices || !island->ui_indices) {
+		xsdk_log_write("hud: GPU allocation failed");
+		return false;
+	}
 	write_gpu(island->player_indices, scene_indices, ic * 2);
 	xsdk_log_write("survivor: player mesh generated: %u vertices", (unsigned)vc);
 	xsdk_log_write("island: scene generated: %u vertices, %u indices",
@@ -452,7 +460,70 @@ static bool blocked_position(float x, float z)
 	return false;
 }
 
-static void draw(const Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height)
+
+static float ui_vertex_data[1024][VERTEX_FLOATS];
+static uint16_t ui_index_data[1024];
+
+static void ui_rect(uint32_t *vc, uint32_t *ic, float x1, float y1, float x2, float y2,
+                    float r, float g, float b)
+{
+	float a[VERTEX_FLOATS], c[VERTEX_FLOATS], d[VERTEX_FLOATS], e[VERTEX_FLOATS];
+	make_point(a, x1, y1, 0.0f, r, g, b, 0, 0);
+	make_point(c, x2, y1, 0.0f, r, g, b, 1, 0);
+	make_point(d, x2, y2, 0.0f, r, g, b, 1, 1);
+	make_point(e, x1, y2, 0.0f, r, g, b, 0, 1);
+	(void)add_quad(vc, ic, a, c, d, e);
+}
+
+static void ui_digit(uint32_t *vc, uint32_t *ic, int value, float x, float y, float scale)
+{
+	static const uint8_t segments[10] = {
+		0x3f,0x06,0x5b,0x4f,0x66,0x6d,0x7d,0x07,0x7f,0x6f
+	};
+	static const float pos[7][4] = {
+		{0.0f,0.82f,0.30f,1.0f}, {0.25f,0.50f,0.30f,0.82f},
+		{0.25f,0.18f,0.30f,0.50f}, {0.0f,0.0f,0.30f,0.18f},
+		{-0.05f,0.18f,0.0f,0.50f}, {-0.05f,0.50f,0.0f,0.82f},
+		{0.0f,0.41f,0.30f,0.57f}
+	};
+	if (value < 0 || value > 9) value = 0;
+	for (uint32_t i = 0; i < 7; i++)
+		if (segments[value] & (1u << i))
+			ui_rect(vc, ic, x + pos[i][0]*scale, y + pos[i][1]*scale,
+			        x + pos[i][2]*scale, y + pos[i][3]*scale, 0.92f, 0.94f, 0.90f);
+}
+
+static uint32_t make_hud(Island *island, uint32_t health, uint32_t hunger,
+                         uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries)
+{
+	uint32_t vc = 0, ic = 0;
+	ui_rect(&vc,&ic,-0.98f,0.96f,-0.53f,0.58f,0.035f,0.055f,0.065f);
+	/* Barras de vida e fome: fundo escuro e preenchimento proporcional. */
+	ui_rect(&vc,&ic,-0.94f,0.86f,-0.57f,0.73f,0.20f,0.08f,0.08f);
+	ui_rect(&vc,&ic,-0.94f,0.86f-0.13f*(1.0f-(float)health/100.0f),-0.94f+0.37f*(float)health/100.0f,0.73f,0.86f,0.16f,0.13f);
+	ui_rect(&vc,&ic,-0.94f,0.68f,-0.57f,0.55f,0.12f,0.13f,0.16f);
+	ui_rect(&vc,&ic,-0.94f,0.68f-0.13f*(1.0f-(float)hunger/100.0f),-0.94f+0.37f*(float)hunger/100.0f,0.55f,0.95f,0.62f,0.16f);
+	/* Inventário compacto: ícones coloridos e quantidades em dois dígitos. */
+	ui_rect(&vc,&ic,0.39f,-0.62f,0.98f,-0.96f,0.035f,0.055f,0.065f);
+	const uint32_t counts[4] = { wood, stone, fiber, berries };
+	const float xs[4] = { 0.43f, 0.57f, 0.71f, 0.85f };
+	const float colors[4][3] = {
+		{0.48f,0.25f,0.10f},{0.58f,0.60f,0.62f},
+		{0.20f,0.68f,0.22f},{0.82f,0.18f,0.30f}
+	};
+	for (uint32_t i=0;i<4;i++) {
+		ui_rect(&vc,&ic,xs[i],-0.77f,xs[i]+0.045f,-0.82f,
+		        colors[i][0],colors[i][1],colors[i][2]);
+		const uint32_t n = counts[i] > 99 ? 99 : counts[i];
+		ui_digit(&vc,&ic,(int)(n/10),xs[i]-0.005f,-0.93f,0.075f);
+		ui_digit(&vc,&ic,(int)(n%10),xs[i]+0.035f,-0.93f,0.075f);
+	}
+	write_gpu(island->ui_vertices, ui_vertex_data, vc * STRIDE_BYTES);
+	write_gpu(island->ui_indices, ui_index_data, ic * 2);
+	return ic;
+}
+
+static void draw(Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height, uint32_t health, uint32_t hunger, uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries)
 {
 	xsdk_gpu_set_target(width, height);
 	xsdk_gpu_set_depth_stencil(&island->depth);
@@ -466,6 +537,16 @@ static void draw(const Island *island, const Matrix *matrix, const Matrix *playe
 	xsdk_gpu_set_vertex_constants(CUBE_VERT_PUSH, player_matrix->m, CUBE_VERT_PUSH_REGISTERS);
 	xsdk_gpu_set_vertices(0, xsdk_gpu_address(island->player_vertices), 512 * STRIDE_BYTES);
 	xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->player_indices), island->player_index_count, false);
+	/* HUD em coordenadas normalizadas, desenhado por cima da cena sem teste de profundidade. */
+	const uint32_t ui_count = make_hud(island, health, hunger, wood, stone, fiber, berries);
+	const XsdkDepthStencil ui_depth_desc = { .depth_test = false, .depth_write = false, .depth_compare = XSDK_COMPARE_ALWAYS };
+	XsdkDepthStencilState ui_depth;
+	xsdk_gpu_depth_stencil_state(&ui_depth, &ui_depth_desc);
+	xsdk_gpu_set_depth_stencil(&ui_depth);
+	const Matrix identity = { { 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 } };
+	xsdk_gpu_set_vertex_constants(CUBE_VERT_PUSH, identity.m, CUBE_VERT_PUSH_REGISTERS);
+	xsdk_gpu_set_vertices(0, xsdk_gpu_address(island->ui_vertices), 1024 * STRIDE_BYTES);
+	xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->ui_indices), ui_count, false);
 	xsdk_gpu_resolve(address, width, height, CLEAR_ARGB);
 }
 
@@ -616,7 +697,7 @@ static void run(const Island *island, uint32_t width, uint32_t height)
 			xsdk_log_write("island: present begin failed: 0x%08X", (unsigned)status);
 			return;
 		}
-		draw(island, &view, &player_matrix, address, width, height);
+		draw((Island *)island, &view, &player_matrix, address, width, height, health, hunger, wood, stone, fiber, berries);
 		xsdk_present_end();
 	}
 }
@@ -644,6 +725,8 @@ int main(void)
 	run(&island, width, height);
 	xsdk_present_close();
 	xsdk_texture_free(&island.texture);
+	xsdk_gpu_free(island.ui_indices);
+	xsdk_gpu_free(island.ui_vertices);
 	xsdk_gpu_free(island.player_indices);
 	xsdk_gpu_free(island.player_vertices);
 	xsdk_gpu_free(island.indices);
