@@ -22,7 +22,7 @@ O XSDK gera títulos `.xex` não assinados para consoles RGH/JTAG. Não funciona
 4. **Cenário:** primeira composição implementada com água, árvores low-poly, pedras e vegetação baixa; ainda faltam iluminação, materiais melhores e colisões.
 5. **Personagem e câmera:** implementar personagem jogável e câmera em terceira pessoa.
 6. **T-Rex:** adicionar modelo 3D próprio, esqueleto, animações e comportamento básico.
-7. **Sobrevivência:** vida, fome, sede e energia (100 pontos cada); fome e sede diminuem gradualmente, inanição/desidratação causam dano, energia diminui durante movimento e recupera em repouso. X coleta madeira/pedra/fibra/frutas; Y consome frutas; B permite beber água na costa. HUD com barras de vida/fome/sede/energia e inventário visual de quatro recursos. A interface e o equilíbrio ainda precisam de validação no console real.
+7. **Sobrevivência:** vida, fome, sede e energia (100 pontos cada); fome e sede diminuem gradualmente, inanição/desidratação causam dano, energia diminui durante movimento e recupera em repouso. X coleta madeira/pedra/fibra/frutas; Y consome frutas; B permite beber água na costa. HUD com barras de vida/fome/sede/energia e inventário visual de quatro recursos. START abre/fecha o painel expandido; as setas esquerda/direita selecionam um dos quatro recursos. A interface e o equilíbrio ainda precisam de validação no console real.
 8. **Otimização e empacotamento:** testes no console real e avaliação de formatos de distribuição.
 
 ## Compilar
