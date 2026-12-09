@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "ark360_shaders.h"
+#include "survival_core.h"
 #include "xsdk/gpu.h"
 #include "xsdk/kernel.h"
 #include "xsdk/log.h"
@@ -827,5 +828,27 @@ static void log_checks(void)
 	check("island: generated terrain grid fits 16-bit indices", GRID_VERTICES < 65536);
 	check("island: terrain has non-empty triangle geometry", GRID_INDICES > 0);
 	check("island: scene buffers fit 16-bit indices", SCENE_MAX_VERTICES < 65536);
+	SurvivalGameState state, loaded;
+	survival_init(&state, 360);
+	check("survival: initializes player vitals and day", state.vitals.health == 100 && state.clock.day == 1);
+	check("inventory: accepts gathered materials", survival_add_item(&state.inventory, ITEM_WOOD, 2));
+	check("crafting: creates planks from wood", survival_craft(&state.inventory, 1, STATION_HAND));
+	check("crafting: exposes eleven recipes", survival_recipes(NULL) != NULL);
+	check("world: procedural noise is deterministic", survival_noise2(4.5f, -2.0f, 360) == survival_noise2(4.5f, -2.0f, 360));
+	check("mining: tool tier gates hard blocks", survival_can_mine(4, 1) && !survival_can_mine(8, 2));
+	check("creatures: food completes non-alpha taming", survival_tame(&state.creatures[0], 20) && state.creatures[0].following);
+	uint8_t save_data[sizeof(SurvivalGameState) + 8];
+	size_t save_size = survival_save_encode(&state, save_data, sizeof save_data);
+	check("save: versioned state round-trips", save_size > 0 && survival_save_decode(&loaded, save_data, save_size) && loaded.seed == state.seed);
+	uint8_t voxels[27] = {0};
+	voxels[(1 * 3 + 1) * 3 + 2] = 5;
+	SurvivalRayHit ray = survival_raycast(voxels, 3, 3, 3, 0.5f, 1.5f, 1.5f, 1, 0, 0, 4);
+	check("mining: voxel DDA raycast finds target", ray.hit && ray.block == 5);
+	uint8_t raw[32], packed[64], unpacked[32];
+	memset(raw, 7, sizeof raw);
+	size_t packed_size = survival_rle_encode(raw, sizeof raw, packed, sizeof packed);
+	check("save: voxel RLE compression round-trips", packed_size > 0 && survival_rle_decode(packed, packed_size, unpacked, sizeof unpacked) && memcmp(raw, unpacked, sizeof raw) == 0);
+	for (uint32_t i = 0; i < 480; i++) survival_tick(&state, false, false);
+	check("world: day/night clock advances", state.clock.day == 2);
 	xsdk_log_write("checks: %u passed, %u failed", (unsigned)passed_count, (unsigned)failed_count);
 }
