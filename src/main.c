@@ -848,7 +848,7 @@ static void log_checks(void)
 	memset(raw, 7, sizeof raw);
 	size_t packed_size = survival_rle_encode(raw, sizeof raw, packed, sizeof packed);
 	check("save: voxel RLE compression round-trips", packed_size > 0 && survival_rle_decode(packed, packed_size, unpacked, sizeof unpacked) && memcmp(raw, unpacked, sizeof raw) == 0);
-	for (uint32_t i = 0; i < 480; i++) survival_tick(&state, false, false);
+	for (uint32_t i = 0; i < 28800; i++) survival_tick(&state, false, false);
 	check("world: day/night clock advances", state.clock.day == 2);
 	xsdk_log_write("checks: %u passed, %u failed", (unsigned)passed_count, (unsigned)failed_count);
 }
