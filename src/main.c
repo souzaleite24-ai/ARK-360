@@ -400,17 +400,18 @@ static void animate_trex(Island *island, uint32_t frame)
 		memcpy(dst, src, sizeof scene_vertices[0]);
 		float x = src[0], y = src[1], z = src[2];
 		/* Pernas: rotação alternada em torno dos quadris. */
-		if (y < 1.25f && y > 0.05f && fabsf(x) > 0.08f && fabsf(x) < 0.82f &&
+		const float ground = terrain_height(0.0f, -0.2f);
+		if (y < ground + 1.25f && y > ground + 0.05f && fabsf(x) > 0.08f && fabsf(x) < 0.82f &&
 		    z > -0.72f && z < 0.62f) {
 			const float side = x < 0.0f ? 1.0f : -1.0f;
 			const float angle = step * 0.20f * side;
-			const float py = 0.85f, pz = -0.22f;
+			const float py = ground + 0.85f, pz = -0.22f;
 			const float dy = y - py, dz = z - pz;
 			y = py + dy * cosf(angle) - dz * sinf(angle);
 			z = pz + dy * sinf(angle) + dz * cosf(angle);
 		}
 		/* Cauda: pequena rotação lateral em torno da base. */
-		if (z < -1.05f && y > 0.75f && y < 2.05f) {
+		if (z < -1.05f && y > ground + 0.75f && y < ground + 2.05f) {
 			const float angle = sinf(phase * 0.5f) * 0.12f;
 			const float dx = x, dz = z + 0.90f;
 			x = dx * cosf(angle) + dz * sinf(angle);
