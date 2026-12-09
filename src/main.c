@@ -500,9 +500,9 @@ static uint32_t make_hud(Island *island, uint32_t health, uint32_t hunger,
 	ui_rect(&vc,&ic,-0.98f,0.96f,-0.53f,0.58f,0.035f,0.055f,0.065f);
 	/* Barras de vida e fome: fundo escuro e preenchimento proporcional. */
 	ui_rect(&vc,&ic,-0.94f,0.86f,-0.57f,0.73f,0.20f,0.08f,0.08f);
-	ui_rect(&vc,&ic,-0.94f,0.86f-0.13f*(1.0f-(float)health/100.0f),-0.94f+0.37f*(float)health/100.0f,0.73f,0.86f,0.16f,0.13f);
+	ui_rect(&vc,&ic,-0.94f,0.86f,-0.94f+0.37f*(float)health/100.0f,0.73f,0.86f,0.16f,0.13f);
 	ui_rect(&vc,&ic,-0.94f,0.68f,-0.57f,0.55f,0.12f,0.13f,0.16f);
-	ui_rect(&vc,&ic,-0.94f,0.68f-0.13f*(1.0f-(float)hunger/100.0f),-0.94f+0.37f*(float)hunger/100.0f,0.55f,0.95f,0.62f,0.16f);
+	ui_rect(&vc,&ic,-0.94f,0.68f,-0.94f+0.37f*(float)hunger/100.0f,0.55f,0.95f,0.62f,0.16f);
 	/* Inventário compacto: ícones coloridos e quantidades em dois dígitos. */
 	ui_rect(&vc,&ic,0.39f,-0.62f,0.98f,-0.96f,0.035f,0.055f,0.065f);
 	const uint32_t counts[4] = { wood, stone, fiber, berries };
@@ -590,7 +590,7 @@ static void gather_resource(float x, float z, bool *trees, bool *rocks,
 	xsdk_log_write("gather: nenhum recurso ao alcance; aproxime-se de uma arvore, pedra ou moita");
 }
 
-static void run(const Island *island, uint32_t width, uint32_t height)
+static void run(Island *island, uint32_t width, uint32_t height)
 {
 	float camera_yaw = 0.0f;
 	float camera_pitch = 0.48f;
@@ -697,7 +697,7 @@ static void run(const Island *island, uint32_t width, uint32_t height)
 			xsdk_log_write("island: present begin failed: 0x%08X", (unsigned)status);
 			return;
 		}
-		draw((Island *)island, &view, &player_matrix, address, width, height, health, hunger, wood, stone, fiber, berries);
+		draw(island, &view, &player_matrix, address, width, height, health, hunger, wood, stone, fiber, berries);
 		xsdk_present_end();
 	}
 }
