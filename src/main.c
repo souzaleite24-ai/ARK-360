@@ -50,7 +50,10 @@ static const uint32_t TREE_COUNT = 16;
 static const uint32_t ROCK_COUNT = 12;
 static const uint32_t BUSH_COUNT = 44;
 static const uint32_t HUNGER_INTERVAL_FRAMES = 1800;
+static const uint32_t THIRST_INTERVAL_FRAMES = 2400;
 static const uint32_t STARVATION_INTERVAL_FRAMES = 300;
+static const uint32_t ENERGY_DRAIN_INTERVAL_FRAMES = 90;
+static const uint32_t ENERGY_REGEN_INTERVAL_FRAMES = 30;
 
 static const float resource_trees[16][2] = {
 	{-8,-7}, {-6,-2}, {-9,3}, {-5,7}, {-2,-8}, {1,-7},
@@ -467,12 +470,21 @@ static uint16_t ui_index_data[1024];
 static void ui_rect(uint32_t *vc, uint32_t *ic, float x1, float y1, float x2, float y2,
                     float r, float g, float b)
 {
-	float a[VERTEX_FLOATS], c[VERTEX_FLOATS], d[VERTEX_FLOATS], e[VERTEX_FLOATS];
-	make_point(a, x1, y1, 0.0f, r, g, b, 0, 0);
-	make_point(c, x2, y1, 0.0f, r, g, b, 1, 0);
-	make_point(d, x2, y2, 0.0f, r, g, b, 1, 1);
-	make_point(e, x1, y2, 0.0f, r, g, b, 0, 1);
-	(void)add_quad(vc, ic, a, c, d, e);
+	/* A geometria da interface usa buffers próprios; não deve sobrescrever a ilha. */
+	if (*vc + 4 > 1024 || *ic + 6 > 1024)
+		return;
+	make_point(ui_vertex_data[*vc + 0], x1, y1, 0.0f, r, g, b, 0, 0);
+	make_point(ui_vertex_data[*vc + 1], x2, y1, 0.0f, r, g, b, 1, 0);
+	make_point(ui_vertex_data[*vc + 2], x2, y2, 0.0f, r, g, b, 1, 1);
+	make_point(ui_vertex_data[*vc + 3], x1, y2, 0.0f, r, g, b, 0, 1);
+	ui_index_data[*ic + 0] = (uint16_t)(*vc + 0);
+	ui_index_data[*ic + 1] = (uint16_t)(*vc + 1);
+	ui_index_data[*ic + 2] = (uint16_t)(*vc + 2);
+	ui_index_data[*ic + 3] = (uint16_t)(*vc + 0);
+	ui_index_data[*ic + 4] = (uint16_t)(*vc + 2);
+	ui_index_data[*ic + 5] = (uint16_t)(*vc + 3);
+	*vc += 4;
+	*ic += 6;
 }
 
 static void ui_digit(uint32_t *vc, uint32_t *ic, int value, float x, float y, float scale)
@@ -494,15 +506,20 @@ static void ui_digit(uint32_t *vc, uint32_t *ic, int value, float x, float y, fl
 }
 
 static uint32_t make_hud(Island *island, uint32_t health, uint32_t hunger,
+                         uint32_t thirst, uint32_t energy,
                          uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries)
 {
 	uint32_t vc = 0, ic = 0;
-	ui_rect(&vc,&ic,-0.98f,0.96f,-0.53f,0.58f,0.035f,0.055f,0.065f);
-	/* Barras de vida e fome: fundo escuro e preenchimento proporcional. */
-	ui_rect(&vc,&ic,-0.94f,0.86f,-0.57f,0.73f,0.20f,0.08f,0.08f);
-	ui_rect(&vc,&ic,-0.94f,0.86f,-0.94f+0.37f*(float)health/100.0f,0.73f,0.86f,0.16f,0.13f);
-	ui_rect(&vc,&ic,-0.94f,0.68f,-0.57f,0.55f,0.12f,0.13f,0.16f);
-	ui_rect(&vc,&ic,-0.94f,0.68f,-0.94f+0.37f*(float)hunger/100.0f,0.55f,0.95f,0.62f,0.16f);
+	ui_rect(&vc,&ic,-0.98f,0.96f,-0.53f,0.38f,0.035f,0.055f,0.065f);
+	/* Quatro barras compactas: vida, fome, sede e energia. */
+	ui_rect(&vc,&ic,-0.94f,0.86f,-0.57f,0.78f,0.20f,0.08f,0.08f);
+	ui_rect(&vc,&ic,-0.94f,0.86f,-0.94f+0.37f*(float)health/100.0f,0.78f,0.86f,0.16f,0.13f);
+	ui_rect(&vc,&ic,-0.94f,0.74f,-0.57f,0.66f,0.12f,0.13f,0.16f);
+	ui_rect(&vc,&ic,-0.94f,0.74f,-0.94f+0.37f*(float)hunger/100.0f,0.66f,0.95f,0.62f,0.16f);
+	ui_rect(&vc,&ic,-0.94f,0.62f,-0.57f,0.54f,0.10f,0.16f,0.20f);
+	ui_rect(&vc,&ic,-0.94f,0.62f,-0.94f+0.37f*(float)thirst/100.0f,0.54f,0.20f,0.62f,0.95f);
+	ui_rect(&vc,&ic,-0.94f,0.50f,-0.57f,0.42f,0.16f,0.16f,0.18f);
+	ui_rect(&vc,&ic,-0.94f,0.50f,-0.94f+0.37f*(float)energy/100.0f,0.42f,0.95f,0.78f,0.20f);
 	/* Inventário compacto: ícones coloridos e quantidades em dois dígitos. */
 	ui_rect(&vc,&ic,0.39f,-0.62f,0.98f,-0.96f,0.035f,0.055f,0.065f);
 	const uint32_t counts[4] = { wood, stone, fiber, berries };
@@ -523,7 +540,7 @@ static uint32_t make_hud(Island *island, uint32_t health, uint32_t hunger,
 	return ic;
 }
 
-static void draw(Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height, uint32_t health, uint32_t hunger, uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries)
+static void draw(Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height, uint32_t health, uint32_t hunger, uint32_t thirst, uint32_t energy, uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries)
 {
 	xsdk_gpu_set_target(width, height);
 	xsdk_gpu_set_depth_stencil(&island->depth);
@@ -538,7 +555,7 @@ static void draw(Island *island, const Matrix *matrix, const Matrix *player_matr
 	xsdk_gpu_set_vertices(0, xsdk_gpu_address(island->player_vertices), 512 * STRIDE_BYTES);
 	xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->player_indices), island->player_index_count, false);
 	/* HUD em coordenadas normalizadas, desenhado por cima da cena sem teste de profundidade. */
-	const uint32_t ui_count = make_hud(island, health, hunger, wood, stone, fiber, berries);
+	const uint32_t ui_count = make_hud(island, health, hunger, thirst, energy, wood, stone, fiber, berries);
 	const XsdkDepthStencil ui_depth_desc = { .depth_test = false, .depth_write = false, .depth_compare = XSDK_COMPARE_ALWAYS };
 	XsdkDepthStencilState ui_depth;
 	xsdk_gpu_depth_stencil_state(&ui_depth, &ui_depth_desc);
@@ -596,14 +613,15 @@ static void run(Island *island, uint32_t width, uint32_t height)
 	float camera_pitch = 0.48f;
 	float player_x = -4.5f, player_z = -4.5f;
 	float player_heading = 0.0f;
-	uint32_t health = 100, hunger = 100, wood = 0, stone = 0, fiber = 0, berries = 0;
-	uint32_t hunger_frames = 0, starvation_frames = 0;
-	uint32_t frame_count = 0;
-	bool was_gather_pressed = false, was_eat_pressed = false;
+	uint32_t health = 100, hunger = 100, thirst = 100, energy = 100;
+	uint32_t wood = 0, stone = 0, fiber = 0, berries = 0;
+	uint32_t hunger_frames = 0, thirst_frames = 0, starvation_frames = 0;
+	uint32_t energy_frames = 0, frame_count = 0;
+	bool was_gather_pressed = false, was_eat_pressed = false, was_drink_pressed = false;
 	bool gathered_trees[16] = { false };
 	bool gathered_rocks[12] = { false };
 	bool gathered_bushes[44] = { false };
-	xsdk_log_write("survival: vida=100 fome=100 | X coleta, Y come frutas");
+	xsdk_log_write("survival: vida/fome/sede/energia=100 | X coleta, Y come, B bebe na costa");
 	for (;;) {
 		INPUT_STATE input = { 0 };
 		if (XamInputGetState(0, 0, &input) == ERROR_SUCCESS &&
@@ -613,6 +631,7 @@ static void run(Island *island, uint32_t width, uint32_t height)
 		frame_count++;
 		const bool gather_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_X) != 0;
 		const bool eat_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_Y) != 0;
+		const bool drink_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_B) != 0;
 		if (gather_pressed && !was_gather_pressed)
 			gather_resource(player_x, player_z, gathered_trees, gathered_rocks,
 				gathered_bushes, &wood, &stone, &fiber, &berries);
@@ -626,15 +645,27 @@ static void run(Island *island, uint32_t width, uint32_t height)
 				xsdk_log_write("survival: sem frutas ou fome ja esta cheia");
 			}
 		}
+		if (drink_pressed && !was_drink_pressed) {
+			/* A água do mar só é acessível na faixa costeira da ilha. */
+			if ((fabsf(player_x) > 8.5f || fabsf(player_z) > 8.5f) && thirst < 100) {
+				thirst = thirst > 65 ? 100 : thirst + 35;
+				xsdk_log_write("survival: bebeu agua na costa | sede=%u", (unsigned)thirst);
+			} else {
+				xsdk_log_write("survival: aproxime-se da costa para beber agua");
+			}
+		}
 		was_gather_pressed = gather_pressed;
 		was_eat_pressed = eat_pressed;
+		was_drink_pressed = drink_pressed;
 		if (++hunger_frames >= HUNGER_INTERVAL_FRAMES) {
 			hunger_frames = 0;
 			if (hunger > 0) hunger--;
-			if (hunger % 10 == 0)
-				xsdk_log_write("survival: vida=%u fome=%u", (unsigned)health, (unsigned)hunger);
 		}
-		if (hunger == 0) {
+		if (++thirst_frames >= THIRST_INTERVAL_FRAMES) {
+			thirst_frames = 0;
+			if (thirst > 0) thirst--;
+		}
+		if (hunger == 0 || thirst == 0) {
 			if (++starvation_frames >= STARVATION_INTERVAL_FRAMES) {
 				starvation_frames = 0;
 				if (health > 0) health--;
@@ -647,9 +678,9 @@ static void run(Island *island, uint32_t width, uint32_t height)
 			starvation_frames = 0;
 		}
 		if (frame_count % 3600 == 0)
-			xsdk_log_write("inventory: madeira=%u pedra=%u fibra=%u frutas=%u | vida=%u fome=%u",
+			xsdk_log_write("inventory: madeira=%u pedra=%u fibra=%u frutas=%u | vida=%u fome=%u sede=%u energia=%u",
 				(unsigned)wood, (unsigned)stone, (unsigned)fiber, (unsigned)berries,
-				(unsigned)health, (unsigned)hunger);
+				(unsigned)health, (unsigned)hunger, (unsigned)thirst, (unsigned)energy);
 
 		// Analógico direito controla a câmera; esquerdo movimenta o sobrevivente.
 		camera_yaw += TURN_PER_FRAME * stick(input.gamepad.thumb_rx);
@@ -660,7 +691,11 @@ static void run(Island *island, uint32_t width, uint32_t height)
 		float move_x = stick(input.gamepad.thumb_lx);
 		float move_z = stick(input.gamepad.thumb_ly);
 		const float move_length = sqrtf(move_x * move_x + move_z * move_z);
-		if (move_length > 0.001f) {
+		if (move_length > 0.001f && energy > 0) {
+			if (++energy_frames >= ENERGY_DRAIN_INTERVAL_FRAMES) {
+				energy_frames = 0;
+				energy--;
+			}
 			move_x /= move_length;
 			move_z /= move_length;
 			/* Converte o comando do analógico do espaço da câmera para o mundo.
@@ -677,6 +712,11 @@ static void run(Island *island, uint32_t width, uint32_t height)
 			if (!blocked_position(player_x, next_z))
 				player_z = next_z;
 			player_heading = atan2f(world_x, world_z);
+		} else if (energy < 100) {
+			if (++energy_frames >= ENERGY_REGEN_INTERVAL_FRAMES) {
+				energy_frames = 0;
+				energy++;
+			}
 		}
 		if (player_x < -10.0f) player_x = -10.0f;
 		if (player_x > 10.0f) player_x = 10.0f;
@@ -697,14 +737,14 @@ static void run(Island *island, uint32_t width, uint32_t height)
 			xsdk_log_write("island: present begin failed: 0x%08X", (unsigned)status);
 			return;
 		}
-		draw(island, &view, &player_matrix, address, width, height, health, hunger, wood, stone, fiber, berries);
+		draw(island, &view, &player_matrix, address, width, height, health, hunger, thirst, energy, wood, stone, fiber, berries);
 		xsdk_present_end();
 	}
 }
 
 int main(void)
 {
-	xsdk_log_write("ARK-360: third-person survival prototype; left stick moves, right stick camera, Back exits");
+	xsdk_log_write("ARK-360: left stick moves, right stick camera, X gathers, Y eats, B drinks at coast, Back exits");
 	const NTSTATUS splash = xsdk_splash_show(SPLASH_MS);
 	if (!NT_SUCCESS(splash))
 		xsdk_log_write("island: splash failed: 0x%08X", (unsigned)splash);
