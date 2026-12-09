@@ -186,6 +186,40 @@ static bool add_pyramid(uint32_t *vc, uint32_t *ic, float x, float y, float z,
 	return true;
 }
 
+/* Elipsoide triangulado para formas organicas do T-Rex no Xenos. */
+static bool add_ellipsoid(uint32_t *vc, uint32_t *ic, float x, float y, float z,
+                          float rx, float ry, float rz, float r, float g, float b)
+{
+	const uint32_t rings = 8, segments = 12;
+	float top[VERTEX_FLOATS], bottom[VERTEX_FLOATS];
+	make_point(top,x,y+ry,z,r,g,b,0.5f,0.0f);
+	make_point(bottom,x,y-ry,z,r,g,b,0.5f,1.0f);
+	float previous[13][VERTEX_FLOATS], current[13][VERTEX_FLOATS];
+	for (uint32_t j=0;j<=segments;j++) {
+		const float a=6.2831853f*(float)j/(float)segments;
+		make_point(previous[j],x+rx*sinf(a),y,z+rz*cosf(a),r,g,b,(float)j/segments,0.5f);
+	}
+	for (uint32_t i=1;i<=rings;i++) {
+		const float phi=3.14159265f*(float)i/(float)(rings+1);
+		for (uint32_t j=0;j<=segments;j++) {
+			const float a=6.2831853f*(float)j/(float)segments;
+			make_point(current[j],x+rx*sinf(phi)*sinf(a),y+ry*cosf(phi),z+rz*sinf(phi)*cosf(a),
+				r,g,b,(float)j/segments,(float)i/(float)(rings+1));
+		}
+		for (uint32_t j=0;j<segments;j++)
+			if (!add_triangle(vc,ic,previous[j],current[j],current[j+1]) ||
+			    (i>1 && !add_triangle(vc,ic,previous[j],current[j+1],previous[j+1])))
+				return false;
+		if (i==1)
+			for (uint32_t j=0;j<segments;j++)
+				if (!add_triangle(vc,ic,top,current[j],current[j+1])) return false;
+		memcpy(previous,current,sizeof previous);
+	}
+	for (uint32_t j=0;j<segments;j++)
+		if (!add_triangle(vc,ic,previous[j],bottom,previous[j+1])) return false;
+	return true;
+}
+
 static bool make_mesh(Island *island)
 {
 	uint32_t vc = 0, ic = 0;
@@ -223,47 +257,41 @@ static bool make_mesh(Island *island)
 		}
 	}
 
-	// Primeiro T-Rex low-poly: corpo, pescoço, cabeça, mandíbula,
-	// braços curtos, duas pernas e cauda segmentada.
+	// T-Rex organico low-poly: volume corporal, peito, crânio, focinho,
+	// mandíbula aberta, olhos âmbar, braços curtos, pernas e cauda afilada.
 	{
-		const float tx = 0.0f, tz = -0.2f;
-		const float ground = terrain_height(tx, tz);
-		const float skin_r = 0.34f, skin_g = 0.43f, skin_b = 0.22f;
-		const float belly_r = 0.66f, belly_g = 0.61f, belly_b = 0.39f;
-		if (!add_box(&vc, &ic, tx, ground + 1.25f, tz,
-		             0.78f, 0.68f, 1.12f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx, ground + 1.88f, tz + 0.82f,
-		             0.43f, 0.66f, 0.42f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx, ground + 2.30f, tz + 1.22f,
-		             0.58f, 0.43f, 0.66f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx, ground + 1.99f, tz + 1.55f,
-		             0.49f, 0.13f, 0.58f, belly_r, belly_g, belly_b) ||
-		    !add_box(&vc, &ic, tx, ground + 1.48f, tz + 1.05f,
-		             0.20f, 0.22f, 0.28f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx - 0.49f, ground + 1.48f, tz + 0.78f,
-		             0.16f, 0.28f, 0.18f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx + 0.49f, ground + 1.48f, tz + 0.78f,
-		             0.16f, 0.28f, 0.18f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx - 0.43f, ground + 0.52f, tz - 0.35f,
-		             0.28f, 0.58f, 0.34f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx + 0.43f, ground + 0.52f, tz - 0.35f,
-		             0.28f, 0.58f, 0.34f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx - 0.43f, ground + 0.12f, tz + 0.02f,
-		             0.34f, 0.13f, 0.48f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx + 0.43f, ground + 0.12f, tz + 0.02f,
-		             0.34f, 0.13f, 0.48f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx, ground + 1.43f, tz - 1.35f,
-		             0.57f, 0.43f, 0.72f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx, ground + 1.35f, tz - 2.15f,
-		             0.36f, 0.29f, 0.60f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx, ground + 1.29f, tz - 2.77f,
-		             0.17f, 0.17f, 0.43f, skin_r, skin_g, skin_b) ||
-		    !add_box(&vc, &ic, tx - 0.36f, ground + 2.42f, tz + 1.72f,
-		             0.09f, 0.09f, 0.07f, 0.95f, 0.82f, 0.22f) ||
-		    !add_box(&vc, &ic, tx + 0.36f, ground + 2.42f, tz + 1.72f,
-		             0.09f, 0.09f, 0.07f, 0.95f, 0.82f, 0.22f))
+		const float tx=0.0f, tz=-0.2f, gy=terrain_height(tx,tz);
+		const float sr=0.31f, sg=0.32f, sb=0.28f;
+		const float br=0.47f, bg=0.42f, bb=0.34f;
+		const float mr=0.19f, mg=0.035f, mb=0.045f;
+		if (!add_ellipsoid(&vc,&ic,tx,gy+1.42f,tz,0.88f,0.68f,1.18f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx,gy+1.62f,tz+0.55f,0.62f,0.72f,0.72f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx,gy+1.13f,tz+0.05f,0.64f,0.32f,0.82f,br,bg,bb) ||
+		    !add_ellipsoid(&vc,&ic,tx,gy+1.43f,tz-0.86f,0.53f,0.48f,0.82f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx,gy+2.08f,tz+1.02f,0.38f,0.50f,0.43f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx,gy+2.22f,tz+1.45f,0.48f,0.34f,0.52f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx,gy+1.92f,tz+1.56f,0.40f,0.12f,0.46f,mr,mg,mb) ||
+		    !add_ellipsoid(&vc,&ic,tx,gy+1.82f,tz+1.51f,0.39f,0.10f,0.44f,mr,mg,mb) ||
+		    !add_ellipsoid(&vc,&ic,tx-0.36f,gy+1.52f,tz+0.76f,0.13f,0.27f,0.20f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx+0.36f,gy+1.52f,tz+0.76f,0.13f,0.27f,0.20f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx-0.43f,gy+0.63f,tz-0.22f,0.31f,0.57f,0.36f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx+0.43f,gy+0.63f,tz-0.22f,0.31f,0.57f,0.36f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx-0.43f,gy+0.13f,tz+0.12f,0.37f,0.14f,0.50f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx+0.43f,gy+0.13f,tz+0.12f,0.37f,0.14f,0.50f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx,gy+1.39f,tz-1.62f,0.38f,0.34f,0.78f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx,gy+1.31f,tz-2.24f,0.25f,0.24f,0.58f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx,gy+1.26f,tz-2.72f,0.12f,0.13f,0.42f,sr,sg,sb) ||
+		    !add_ellipsoid(&vc,&ic,tx-0.39f,gy+2.27f,tz+1.61f,0.075f,0.075f,0.07f,0.98f,0.61f,0.12f) ||
+		    !add_ellipsoid(&vc,&ic,tx+0.39f,gy+2.27f,tz+1.61f,0.075f,0.075f,0.07f,0.98f,0.61f,0.12f))
 			return false;
-		xsdk_log_write("trex: low-poly body, head, jaw, arms, legs and tail generated");
+		/* Dentes triangulares visíveis na abertura da mandíbula. */
+		for (uint32_t k=0;k<5;k++) {
+			const float x=tx-0.29f+(float)k*0.145f;
+			if (!add_pyramid(&vc,&ic,x,gy+1.92f,tz+1.76f,0.055f,-0.16f,0.90f,0.84f,0.70f) ||
+			    !add_pyramid(&vc,&ic,x,gy+1.76f,tz+1.77f,0.048f,0.13f,0.90f,0.84f,0.70f))
+				return false;
+		}
+		xsdk_log_write("trex: organic low-poly silhouette, open jaw, amber eyes, teeth, limbs and tapered tail");
 	}
 
 	// Árvores low-poly: tronco cúbico e duas copas em camadas.
