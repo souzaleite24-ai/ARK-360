@@ -494,12 +494,18 @@ static Matrix rotation_y(float angle)
 	return r;
 }
 
-static Matrix island_matrix(float yaw, float pitch, float player_x, float player_y, float player_z, float aspect)
+static Matrix island_matrix(float yaw, float pitch, float player_x, float player_y, float player_z, float aspect, uint32_t camera_mode)
 {
 	const float f = 1.0f / tanf(FIELD_OF_VIEW / 2.0f);
 	const float fz = FAR / (NEAR - FAR);
 	const Matrix perspective = { { f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, fz, -1, 0, 0, NEAR * fz, 0 } };
-	const Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.15f, -CAMERA_DISTANCE, 1 } };
+	/* 0=terceira pessoa, 1=proxima, 2=distante, 3=aerea, 4=primeira pessoa. */
+	float camera_height = 1.15f, camera_distance = CAMERA_DISTANCE;
+	if (camera_mode == 1) { camera_height = 1.35f; camera_distance = 5.0f; }
+	else if (camera_mode == 2) { camera_height = 2.0f; camera_distance = 14.0f; }
+	else if (camera_mode == 3) { camera_height = 15.0f; camera_distance = 0.01f; pitch = 1.30f; }
+	else if (camera_mode == 4) { camera_height = 1.62f; camera_distance = 0.05f; pitch = 0.12f; }
+	const Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, camera_height, -camera_distance, 1 } };
 	const float cp = cosf(pitch), sp = sinf(pitch);
 	const Matrix turn_x = { { 1, 0, 0, 0, 0, cp, sp, 0, 0, -sp, cp, 0, 0, 0, 0, 1 } };
 	const float cy = cosf(yaw), sy = sinf(yaw);
@@ -637,7 +643,7 @@ static uint32_t make_hud(Island *island, uint32_t health, uint32_t hunger,
 	return ic;
 }
 
-static void draw(Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height, uint32_t health, uint32_t hunger, uint32_t thirst, uint32_t energy, uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries, bool inventory_open, uint32_t selected_slot)
+static void draw(Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height, uint32_t health, uint32_t hunger, uint32_t thirst, uint32_t energy, uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries, bool inventory_open, uint32_t selected_slot, bool draw_player)
 {
 	xsdk_gpu_set_target(width, height);
 	xsdk_gpu_set_depth_stencil(&island->depth);
@@ -648,9 +654,11 @@ static void draw(Island *island, const Matrix *matrix, const Matrix *player_matr
 	xsdk_gpu_set_texture(CUBE_FRAG_SAMPLER_0_0, &island->texture, &island->sampler);
 	xsdk_gpu_set_vertices(0, xsdk_gpu_address(island->vertices), VERTICES_BYTES);
 	xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->indices), island->index_count, false);
-	xsdk_gpu_set_vertex_constants(CUBE_VERT_PUSH, player_matrix->m, CUBE_VERT_PUSH_REGISTERS);
-	xsdk_gpu_set_vertices(0, xsdk_gpu_address(island->player_vertices), 512 * STRIDE_BYTES);
-	xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->player_indices), island->player_index_count, false);
+	if (draw_player) {
+		xsdk_gpu_set_vertex_constants(CUBE_VERT_PUSH, player_matrix->m, CUBE_VERT_PUSH_REGISTERS);
+		xsdk_gpu_set_vertices(0, xsdk_gpu_address(island->player_vertices), 512 * STRIDE_BYTES);
+		xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->player_indices), island->player_index_count, false);
+	}
 	/* HUD em coordenadas normalizadas, desenhado por cima da cena sem teste de profundidade. */
 	const uint32_t ui_count = make_hud(island, health, hunger, thirst, energy, wood, stone, fiber, berries, inventory_open, selected_slot);
 	const XsdkDepthStencil ui_depth_desc = { .depth_test = false, .depth_write = false, .depth_compare = XSDK_COMPARE_ALWAYS };
@@ -716,6 +724,8 @@ static void run(Island *island, uint32_t width, uint32_t height)
 	uint32_t energy_frames = 0, frame_count = 0;
 	bool was_gather_pressed = false, was_eat_pressed = false, was_drink_pressed = false;
 	bool was_inventory_pressed = false, was_left_pressed = false, was_right_pressed = false;
+	bool was_up_pressed = false, was_down_pressed = false;
+	uint32_t camera_mode = 0;
 	bool inventory_open = false;
 	uint32_t selected_slot = 0;
 	bool gathered_trees[16] = { false };
@@ -735,6 +745,16 @@ static void run(Island *island, uint32_t width, uint32_t height)
 		const bool inventory_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_START) != 0;
 		const bool left_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_DPAD_LEFT) != 0;
 		const bool right_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_DPAD_RIGHT) != 0;
+		const bool up_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_DPAD_UP) != 0;
+		const bool down_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_DPAD_DOWN) != 0;
+		if (up_pressed && !was_up_pressed) {
+			camera_mode = (camera_mode + 1) % 5;
+			xsdk_log_write("camera: modo %u (0=3a pessoa, 1=perto, 2=longe, 3=aerea, 4=1a pessoa)", (unsigned)camera_mode);
+		}
+		if (down_pressed && !was_down_pressed) {
+			camera_mode = (camera_mode + 4) % 5;
+			xsdk_log_write("camera: modo %u (0=3a pessoa, 1=perto, 2=longe, 3=aerea, 4=1a pessoa)", (unsigned)camera_mode);
+		}
 		if (inventory_pressed && !was_inventory_pressed)
 			inventory_open = !inventory_open;
 		if (inventory_open && left_pressed && !was_left_pressed)
@@ -769,6 +789,8 @@ static void run(Island *island, uint32_t width, uint32_t height)
 		was_inventory_pressed = inventory_pressed;
 		was_left_pressed = left_pressed;
 		was_right_pressed = right_pressed;
+		was_up_pressed = up_pressed;
+		was_down_pressed = down_pressed;
 		if (++hunger_frames >= HUNGER_INTERVAL_FRAMES) {
 			hunger_frames = 0;
 			if (hunger > 0) hunger--;
@@ -837,7 +859,7 @@ static void run(Island *island, uint32_t width, uint32_t height)
 
 		const float ground = terrain_height(player_x, player_z);
 		const Matrix view = island_matrix(camera_yaw, camera_pitch, player_x, ground, player_z,
-			(float)width / (float)height);
+			(float)width / (float)height, camera_mode);
 		const Matrix player_translation = translation(player_x, ground, player_z);
 		const Matrix player_rotation = rotation_y(player_heading);
 		const Matrix player_world = multiply(&player_translation, &player_rotation);
@@ -850,14 +872,14 @@ static void run(Island *island, uint32_t width, uint32_t height)
 			return;
 		}
 		animate_trex(island, frame_count);
-		draw(island, &view, &player_matrix, address, width, height, health, hunger, thirst, energy, wood, stone, fiber, berries, inventory_open, selected_slot);
+		draw(island, &view, &player_matrix, address, width, height, health, hunger, thirst, energy, wood, stone, fiber, berries, inventory_open, selected_slot, camera_mode != 4);
 		xsdk_present_end();
 	}
 }
 
 int main(void)
 {
-	xsdk_log_write("ARK-360: left stick moves, right stick camera, X gathers, Y eats, B drinks, START inventory, D-pad selects, Back exits");
+	xsdk_log_write("ARK-360: left stick moves, right stick camera, D-pad UP/DOWN camera modes, X gathers, Y eats, B drinks, START inventory, Back exits");
 	const NTSTATUS splash = xsdk_splash_show(SPLASH_MS);
 	if (!NT_SUCCESS(splash))
 		xsdk_log_write("island: splash failed: 0x%08X", (unsigned)splash);
