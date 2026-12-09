@@ -2,7 +2,7 @@
 
 Projeto independente de sobrevivência 3D inspirado em jogos de exploração com dinossauros, desenvolvido para Xbox 360 desbloqueado (RGH/JTAG).
 
-> **Estado atual:** cenário de ilha 3D procedural em evolução: terreno 32×32 com relevo e cores por altitude, plano de água, árvores low-poly, pedras facetadas e tufos de vegetação. O cenário usa uma malha combinada e câmera giratória pelo analógico esquerdo. Ainda não contém personagem jogável, colisões, animações ou dinossauros; também não é um port do ARK: Survival Evolved nem um pacote GOD/XBLA.
+> **Estado atual:** cenário de ilha 3D procedural em evolução: terreno 32×32 com relevo e cores por altitude, plano de água, árvores low-poly, pedras facetadas e tufos de vegetação. O cenário usa uma malha combinada e câmera giratória pelo analógico esquerdo. Inclui personagem jogável, câmera em terceira pessoa, colisões simples e sistema inicial de sobrevivência; também não é um port do ARK: Survival Evolved nem um pacote GOD/XBLA.
 
 ## Plataforma e tecnologia
 
@@ -22,7 +22,7 @@ O XSDK gera títulos `.xex` não assinados para consoles RGH/JTAG. Não funciona
 4. **Cenário:** primeira composição implementada com água, árvores low-poly, pedras e vegetação baixa; ainda faltam iluminação, materiais melhores e colisões.
 5. **Personagem e câmera:** implementar personagem jogável e câmera em terceira pessoa.
 6. **T-Rex:** adicionar modelo 3D próprio, esqueleto, animações e comportamento básico.
-7. **Sobrevivência:** vida, fome, coleta, inventário e fabricação.
+7. **Sobrevivência:** primeira versão implementada com vida e fome (100 pontos), perda gradual de fome, dano por inanição, coleta de madeira/pedra/fibra/frutas e consumo de frutas. X coleta; Y come frutas. Os totais são registrados no log; HUD visual e inventário em tela ainda estão pendentes.
 8. **Otimização e empacotamento:** testes no console real e avaliação de formatos de distribuição.
 
 ## Compilar
