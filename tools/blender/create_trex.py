@@ -13,12 +13,33 @@ def material(name, color, roughness=0.82):
     m=bpy.data.materials.new(name); m.diffuse_color=(*color,1); m.roughness=roughness
     return m
 
-skin=material("T_Rex_Skin | stone olive", (0.27,0.29,0.23))
-belly=material("T_Rex_Belly | muted sand", (0.48,0.43,0.32))
-mouth=material("Mouth | dark burgundy", (0.16,0.035,0.035))
-teeth=material("Teeth | ivory", (0.88,0.82,0.65))
-eye=material("Eyes | amber", (0.95,0.55,0.08), 0.35)
-claw=material("Claws | charcoal", (0.08,0.075,0.065))
+skin=material("T_Rex_Skin | weathered grey olive", (0.30,0.31,0.27))
+belly=material("T_Rex_Belly | warm desaturated taupe", (0.43,0.39,0.32))
+mouth=material("Mouth | deep burgundy", (0.20,0.035,0.045))
+teeth=material("Teeth | aged ivory", (0.88,0.81,0.66))
+eye=material("Eyes | golden amber", (0.95,0.57,0.10), 0.28)
+claw=material("Claws | dark horn", (0.075,0.065,0.055))
+
+# Procedural reptile skin: mottled grey-olive color and fine raised scales.
+def reptile_surface(mat, base, light, scale=34.0, bump_strength=0.22):
+    mat.use_nodes=True
+    nodes=mat.node_tree.nodes; links=mat.node_tree.links
+    bsdf=nodes.get("Principled BSDF")
+    bsdf.inputs["Roughness"].default_value=0.86
+    tex=nodes.new("ShaderNodeTexNoise"); tex.inputs["Scale"].default_value=scale
+    tex.inputs["Detail"].default_value=4.0; tex.inputs["Roughness"].default_value=0.72
+    ramp=nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position=0.22; ramp.color_ramp.elements[0].color=(*base,1)
+    ramp.color_ramp.elements[1].position=0.78; ramp.color_ramp.elements[1].color=(*light,1)
+    bump=nodes.new("ShaderNodeBump"); bump.inputs["Strength"].default_value=bump_strength
+    bump.inputs["Distance"].default_value=0.028
+    links.new(tex.outputs["Fac"],ramp.inputs["Fac"])
+    links.new(ramp.outputs["Color"],bsdf.inputs["Base Color"])
+    links.new(tex.outputs["Fac"],bump.inputs["Height"])
+    links.new(bump.outputs["Normal"],bsdf.inputs["Normal"])
+
+reptile_surface(skin,(0.17,0.18,0.16),(0.43,0.42,0.35),38.0,0.24)
+reptile_surface(belly,(0.31,0.27,0.22),(0.55,0.48,0.38),24.0,0.12)
 
 # Armature in side-view coordinates: X is length, Z is height, Y is width.
 arm_data=bpy.data.armatures.new("T_Rex_Rig")
@@ -63,12 +84,14 @@ def ball(name, loc, scale, bone, mat=skin, subdivisions=2):
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=subdivisions, radius=1, location=loc)
     o=bpy.context.object; o.name=name; o.scale=scale
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    for poly in o.data.polygons: poly.use_smooth=True
     return attach(o,bone,mat)
 
 def cone_between(name, a, b, r1, r2, bone, mat=skin, vertices=8):
     va,vb=Vector(a),Vector(b); d=vb-va
     bpy.ops.mesh.primitive_cone_add(vertices=vertices, radius1=r1, radius2=r2, depth=d.length, location=(va+vb)/2)
     o=bpy.context.object; o.name=name; o.rotation_mode='QUATERNION'; o.rotation_quaternion=d.to_track_quat('Z','Y')
+    for poly in o.data.polygons: poly.use_smooth=True
     return attach(o,bone,mat)
 
 # Core silhouette: heavy torso, deep chest, hips, curved neck, skull and lower jaw.
@@ -165,4 +188,4 @@ bpy.context.view_layer.objects.active=arm
 bpy.ops.wm.save_as_mainfile(filepath="//ARK360_TREX.blend")
 # FBX export carries armature and all actions for later conversion to the ARK-360 runtime mesh format.
 bpy.ops.export_scene.fbx(filepath="//ARK360_TREX.fbx",use_selection=True,object_types={'ARMATURE','MESH'},add_leaf_bones=False,bake_anim=True,bake_anim_use_all_actions=True,bake_anim_simplify_factor=1.0)
-print("ARK-360 T-Rex rig and WALK/RUN/ROAR/ATTACK actions exported.")
+print("ARK-360 T-Rex rig and actions exported: TREX_WALK, TREX_RUN, TREX_ROAR, TREX_ATTACK.")
