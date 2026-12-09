@@ -1,0 +1,49 @@
+name: Blender T-Rex asset
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "tools/blender/**"
+      - ".github/workflows/blender-trex.yml"
+  push:
+    paths:
+      - "tools/blender/**"
+      - ".github/workflows/blender-trex.yml"
+
+jobs:
+  build-trex:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+
+      - name: Generate and validate T-Rex
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/artifacts/trex"
+          cd "$GITHUB_WORKSPACE/artifacts/trex"
+          blender --version
+          blender --background --python "$GITHUB_WORKSPACE/tools/blender/create_trex.py" 2>&1 | tee blender-trex.log
+          test -s ARK360_TREX.blend
+          test -s ARK360_TREX.fbx
+          grep -q "TREX_WALK" blender-trex.log
+          grep -q "TREX_RUN" blender-trex.log
+          grep -q "TREX_ROAR" blender-trex.log
+          grep -q "TREX_ATTACK" blender-trex.log
+
+      - name: Upload Blender assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARK360-TREX-Blender
+          path: |
+            artifacts/trex/ARK360_TREX.blend
+            artifacts/trex/ARK360_TREX.fbx
+            artifacts/trex/blender-trex.log
+          if-no-files-found: error

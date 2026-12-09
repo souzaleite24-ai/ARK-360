@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(ark360 C)
 
-add_executable(ark360 src/main.c)
+add_executable(ark360 src/main.c src/survival_core.c)
 set_target_properties(ark360 PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
 target_compile_options(ark360 PRIVATE -Wall -Wextra -Werror)
 
