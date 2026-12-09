@@ -519,9 +519,9 @@ static void run(const Island *island, uint32_t width, uint32_t height)
 	uint32_t hunger_frames = 0, starvation_frames = 0;
 	uint32_t frame_count = 0;
 	bool was_gather_pressed = false, was_eat_pressed = false;
-	bool gathered_trees[TREE_COUNT] = { false };
-	bool gathered_rocks[ROCK_COUNT] = { false };
-	bool gathered_bushes[BUSH_COUNT] = { false };
+	bool gathered_trees[16] = { false };
+	bool gathered_rocks[12] = { false };
+	bool gathered_bushes[44] = { false };
 	xsdk_log_write("survival: vida=100 fome=100 | X coleta, Y come frutas");
 	for (;;) {
 		INPUT_STATE input = { 0 };
