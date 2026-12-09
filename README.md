@@ -2,7 +2,7 @@
 
 Projeto independente de sobrevivência 3D inspirado em jogos de exploração com dinossauros, desenvolvido para Xbox 360 desbloqueado (RGH/JTAG).
 
-> **Estado atual:** cenário de ilha 3D procedural em evolução: terreno 32×32 com relevo e cores por altitude, plano de água, árvores low-poly, pedras facetadas e tufos de vegetação. O cenário usa uma malha combinada e câmera giratória pelo analógico esquerdo. Inclui personagem jogável, câmera em terceira pessoa, colisões simples e sistema inicial de sobrevivência; também não é um port do ARK: Survival Evolved nem um pacote GOD/XBLA.
+> **Estado atual:** cenário de ilha 3D procedural em evolução: terreno 32×32 com relevo e cores por altitude, plano de água, árvores low-poly, pedras facetadas e tufos de vegetação. O cenário usa uma malha combinada e câmera giratória pelo analógico esquerdo. Inclui personagem jogável, cinco modos de câmera (terceira pessoa padrão/próxima/distante, aérea e primeira pessoa), colisões simples e sistema inicial de sobrevivência; também não é um port do ARK: Survival Evolved nem um pacote GOD/XBLA.
 
 ## Plataforma e tecnologia
 
@@ -20,7 +20,7 @@ O XSDK gera títulos `.xex` não assinados para consoles RGH/JTAG. Não funciona
 2. **Prova 3D:** concluída; cubo texturizado validou o pipeline gráfico.
 3. **Terreno da ilha:** primeira versão implementada; grade 32×32 com relevo procedural e cores por altitude.
 4. **Cenário:** primeira composição implementada com água, árvores low-poly, pedras e vegetação baixa; ainda faltam iluminação, materiais melhores e colisões.
-5. **Personagem e câmera:** implementar personagem jogável e câmera em terceira pessoa.
+5. **Personagem e câmera:** personagem jogável com cinco modos selecionáveis: terceira pessoa padrão, terceira pessoa próxima, terceira pessoa distante, câmera aérea e primeira pessoa. Use o direcional para cima/baixo para alternar; o analógico direito continua controlando a rotação nos modos orbitais.
 6. **T-Rex:** adicionar modelo 3D próprio, esqueleto, animações e comportamento básico.
 7. **Sobrevivência:** vida, fome, sede e energia (100 pontos cada); fome e sede diminuem gradualmente, inanição/desidratação causam dano, energia diminui durante movimento e recupera em repouso. X coleta madeira/pedra/fibra/frutas; Y consome frutas; B permite beber água na costa. HUD com barras de vida/fome/sede/energia e inventário visual de quatro recursos. START abre/fecha o painel expandido; as setas esquerda/direita selecionam um dos quatro recursos. A interface e o equilíbrio ainda precisam de validação no console real.
 8. **Otimização e empacotamento:** testes no console real e avaliação de formatos de distribuição.
