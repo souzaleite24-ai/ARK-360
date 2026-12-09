@@ -122,6 +122,10 @@ static void terrain_colour(float height, float *r, float *g, float *b)
 
 static float scene_vertices[SCENE_MAX_VERTICES][VERTEX_FLOATS];
 static uint16_t scene_indices[SCENE_MAX_INDICES];
+/* Faixa da malha do T-Rex e cópia-base para animação procedural no Xenos. */
+static uint32_t trex_vertex_start, trex_vertex_end;
+static float trex_base_vertices[SCENE_MAX_VERTICES][VERTEX_FLOATS];
+
 
 static bool add_triangle(uint32_t *vertex_count, uint32_t *index_count,
                          const float *a, const float *b, const float *c)
@@ -257,6 +261,7 @@ static bool make_mesh(Island *island)
 		}
 	}
 
+	trex_vertex_start = vc;
 	// T-Rex organico low-poly: volume corporal, peito, crânio, focinho,
 	// mandíbula aberta, olhos âmbar, braços curtos, pernas e cauda afilada.
 	{
@@ -293,6 +298,11 @@ static bool make_mesh(Island *island)
 		}
 		xsdk_log_write("trex: organic low-poly silhouette, open jaw, amber eyes, teeth, limbs and tapered tail");
 	}
+	trex_vertex_end = vc;
+	memcpy(trex_base_vertices + trex_vertex_start,
+	       scene_vertices + trex_vertex_start,
+	       (trex_vertex_end - trex_vertex_start) * sizeof scene_vertices[0]);
+
 
 	// Árvores low-poly: tronco cúbico e duas copas em camadas.
 	static const float trees[][2] = {
@@ -373,6 +383,46 @@ static bool make_mesh(Island *island)
 	xsdk_log_write("island: scene generated: %u vertices, %u indices",
 		(unsigned)(GRID_VERTICES + vc), (unsigned)island->index_count);
 	return true;
+}
+
+
+/* Animação procedural leve: passos alternados, balanço da cauda e oscilação do corpo.
+ * A geometria-base é preservada para evitar acumular erro a cada quadro. */
+static void animate_trex(Island *island, uint32_t frame)
+{
+	const float phase = (float)frame * 0.075f;
+	const float step = sinf(phase);
+	const float bob = fabsf(sinf(phase * 2.0f)) * 0.035f;
+	const uint32_t count = trex_vertex_end - trex_vertex_start;
+	for (uint32_t i = 0; i < count; i++) {
+		const float *src = trex_base_vertices[trex_vertex_start + i];
+		float *dst = scene_vertices[trex_vertex_start + i];
+		memcpy(dst, src, sizeof scene_vertices[0]);
+		float x = src[0], y = src[1], z = src[2];
+		/* Pernas: rotação alternada em torno dos quadris. */
+		if (y < 1.25f && y > 0.05f && fabsf(x) > 0.08f && fabsf(x) < 0.82f &&
+		    z > -0.72f && z < 0.62f) {
+			const float side = x < 0.0f ? 1.0f : -1.0f;
+			const float angle = step * 0.20f * side;
+			const float py = 0.85f, pz = -0.22f;
+			const float dy = y - py, dz = z - pz;
+			y = py + dy * cosf(angle) - dz * sinf(angle);
+			z = pz + dy * sinf(angle) + dz * cosf(angle);
+		}
+		/* Cauda: pequena rotação lateral em torno da base. */
+		if (z < -1.05f && y > 0.75f && y < 2.05f) {
+			const float angle = sinf(phase * 0.5f) * 0.12f;
+			const float dx = x, dz = z + 0.90f;
+			x = dx * cosf(angle) + dz * sinf(angle);
+			z = -0.90f - dx * sinf(angle) + dz * cosf(angle);
+		}
+		dst[0] = x;
+		dst[1] = y + bob;
+		dst[2] = z;
+	}
+	if (count)
+		write_gpu(island->vertices + trex_vertex_start * VERTEX_FLOATS,
+		          scene_vertices + trex_vertex_start, count * STRIDE_BYTES);
 }
 
 static bool make_texture(Island *island)
@@ -798,6 +848,7 @@ static void run(Island *island, uint32_t width, uint32_t height)
 			xsdk_log_write("island: present begin failed: 0x%08X", (unsigned)status);
 			return;
 		}
+		animate_trex(island, frame_count);
 		draw(island, &view, &player_matrix, address, width, height, health, hunger, thirst, energy, wood, stone, fiber, berries, inventory_open, selected_slot);
 		xsdk_present_end();
 	}
