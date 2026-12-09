@@ -52,3 +52,17 @@ O alvo inicial é `.xex`. GOD/XBLA não é apenas uma extensão de arquivo: exig
 ## Propriedade intelectual
 
 Este é um projeto independente. Não inclui código, mapas, modelos, texturas, áudio ou outros arquivos proprietários de ARK. Os nomes e marcas de terceiros pertencem aos respectivos titulares.
+
+## Sistemas adaptados do protótipo Survival360
+
+O código C# do arquivo Survival360 não é compatível diretamente com o executável C/XSDK. Seus sistemas estão sendo reimplementados em C portátil, sem substituir a ilha ou os controles existentes.
+
+- Núcleo de sobrevivência: vida, fome, sede, energia e relógio de dia/noite.
+- Inventário com 30 espaços, incluindo 10 posições de hotbar.
+- 11 receitas com restrições por estação: mão, bancada e fornalha.
+- Ruído procedural determinístico em múltiplas oitavas para terreno.
+- Raycast voxel DDA e requisito de ferramenta por dureza do bloco.
+- Estruturas de capivara, raptor e raptor alfa, com progresso inicial de domesticação.
+- Save versionado do estado e compressão RLE para dados de mundo.
+
+Esta primeira integração adiciona o núcleo lógico e verificações automáticas ao executável. A ligação aos comandos e à interface do jogo (minerar, construir, fabricar, domar e salvar no armazenamento do console), assim como geração voxel completa, IA e renderização por chunks, continuará em etapas separadas e precisará de validação no Xbox 360.
