@@ -477,8 +477,12 @@ static void run(const Island *island, uint32_t width, uint32_t height)
 		if (move_length > 0.001f) {
 			move_x /= move_length;
 			move_z /= move_length;
-			const float world_x = move_x * cosf(camera_yaw) + move_z * sinf(camera_yaw);
-			const float world_z = -move_x * sinf(camera_yaw) + move_z * cosf(camera_yaw);
+			/* Converte o comando do analógico do espaço da câmera para o mundo.
+			 * A câmera usa a rotação de visão; o movimento precisa da inversa.
+			 * Assim, cima no analógico sempre avança para onde a câmera olha. */
+			const float cy = cosf(camera_yaw), sy = sinf(camera_yaw);
+			const float world_x = move_x * cy - move_z * sy;
+			const float world_z = move_x * sy + move_z * cy;
 			const float next_x = player_x + world_x * PLAYER_SPEED;
 			const float next_z = player_z + world_z * PLAYER_SPEED;
 			/* Testa eixos separadamente para permitir deslizar junto aos obstaculos. */
