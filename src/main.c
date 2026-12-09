@@ -507,7 +507,8 @@ static void ui_digit(uint32_t *vc, uint32_t *ic, int value, float x, float y, fl
 
 static uint32_t make_hud(Island *island, uint32_t health, uint32_t hunger,
                          uint32_t thirst, uint32_t energy,
-                         uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries)
+                         uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries,
+                         bool inventory_open, uint32_t selected_slot)
 {
 	uint32_t vc = 0, ic = 0;
 	ui_rect(&vc,&ic,-0.98f,0.96f,-0.53f,0.38f,0.035f,0.055f,0.065f);
@@ -520,27 +521,43 @@ static uint32_t make_hud(Island *island, uint32_t health, uint32_t hunger,
 	ui_rect(&vc,&ic,-0.94f,0.62f,-0.94f+0.37f*(float)thirst/100.0f,0.54f,0.20f,0.62f,0.95f);
 	ui_rect(&vc,&ic,-0.94f,0.50f,-0.57f,0.42f,0.16f,0.16f,0.18f);
 	ui_rect(&vc,&ic,-0.94f,0.50f,-0.94f+0.37f*(float)energy/100.0f,0.42f,0.95f,0.78f,0.20f);
-	/* Inventário compacto: ícones coloridos e quantidades em dois dígitos. */
-	ui_rect(&vc,&ic,0.39f,-0.62f,0.98f,-0.96f,0.035f,0.055f,0.065f);
+	/* Inventário resumido ou painel expandido aberto pelo botão START. */
 	const uint32_t counts[4] = { wood, stone, fiber, berries };
-	const float xs[4] = { 0.43f, 0.57f, 0.71f, 0.85f };
 	const float colors[4][3] = {
 		{0.48f,0.25f,0.10f},{0.58f,0.60f,0.62f},
 		{0.20f,0.68f,0.22f},{0.82f,0.18f,0.30f}
 	};
-	for (uint32_t i=0;i<4;i++) {
-		ui_rect(&vc,&ic,xs[i],-0.77f,xs[i]+0.045f,-0.82f,
-		        colors[i][0],colors[i][1],colors[i][2]);
-		const uint32_t n = counts[i] > 99 ? 99 : counts[i];
-		ui_digit(&vc,&ic,(int)(n/10),xs[i]-0.005f,-0.93f,0.075f);
-		ui_digit(&vc,&ic,(int)(n%10),xs[i]+0.035f,-0.93f,0.075f);
+	if (inventory_open) {
+		const float slot_x[4] = { -0.27f, 0.05f, 0.37f, 0.69f };
+		ui_rect(&vc,&ic,-0.34f,-0.38f,0.98f,-0.96f,0.025f,0.045f,0.055f);
+		for (uint32_t i=0;i<4;i++) {
+			const float x = slot_x[i];
+			if (i == selected_slot)
+				ui_rect(&vc,&ic,x-0.025f,-0.48f,x+0.265f,-0.88f,0.78f,0.66f,0.20f);
+			ui_rect(&vc,&ic,x,-0.51f,x+0.24f,-0.91f,0.09f,0.12f,0.14f);
+			ui_rect(&vc,&ic,x+0.075f,-0.58f,x+0.165f,-0.68f,
+			        colors[i][0],colors[i][1],colors[i][2]);
+			const uint32_t n = counts[i] > 99 ? 99 : counts[i];
+			ui_digit(&vc,&ic,(int)(n/10),x+0.045f,-0.83f,0.11f);
+			ui_digit(&vc,&ic,(int)(n%10),x+0.115f,-0.83f,0.11f);
+		}
+	} else {
+		ui_rect(&vc,&ic,0.39f,-0.62f,0.98f,-0.96f,0.035f,0.055f,0.065f);
+		const float xs[4] = { 0.43f, 0.57f, 0.71f, 0.85f };
+		for (uint32_t i=0;i<4;i++) {
+			ui_rect(&vc,&ic,xs[i],-0.77f,xs[i]+0.045f,-0.82f,
+			        colors[i][0],colors[i][1],colors[i][2]);
+			const uint32_t n = counts[i] > 99 ? 99 : counts[i];
+			ui_digit(&vc,&ic,(int)(n/10),xs[i]-0.005f,-0.93f,0.075f);
+			ui_digit(&vc,&ic,(int)(n%10),xs[i]+0.035f,-0.93f,0.075f);
+		}
 	}
 	write_gpu(island->ui_vertices, ui_vertex_data, vc * STRIDE_BYTES);
 	write_gpu(island->ui_indices, ui_index_data, ic * 2);
 	return ic;
 }
 
-static void draw(Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height, uint32_t health, uint32_t hunger, uint32_t thirst, uint32_t energy, uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries)
+static void draw(Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height, uint32_t health, uint32_t hunger, uint32_t thirst, uint32_t energy, uint32_t wood, uint32_t stone, uint32_t fiber, uint32_t berries, bool inventory_open, uint32_t selected_slot)
 {
 	xsdk_gpu_set_target(width, height);
 	xsdk_gpu_set_depth_stencil(&island->depth);
@@ -555,7 +572,7 @@ static void draw(Island *island, const Matrix *matrix, const Matrix *player_matr
 	xsdk_gpu_set_vertices(0, xsdk_gpu_address(island->player_vertices), 512 * STRIDE_BYTES);
 	xsdk_gpu_draw_indexed(XSDK_PRIMITIVE_TRIANGLE_LIST, xsdk_gpu_address(island->player_indices), island->player_index_count, false);
 	/* HUD em coordenadas normalizadas, desenhado por cima da cena sem teste de profundidade. */
-	const uint32_t ui_count = make_hud(island, health, hunger, thirst, energy, wood, stone, fiber, berries);
+	const uint32_t ui_count = make_hud(island, health, hunger, thirst, energy, wood, stone, fiber, berries, inventory_open, selected_slot);
 	const XsdkDepthStencil ui_depth_desc = { .depth_test = false, .depth_write = false, .depth_compare = XSDK_COMPARE_ALWAYS };
 	XsdkDepthStencilState ui_depth;
 	xsdk_gpu_depth_stencil_state(&ui_depth, &ui_depth_desc);
@@ -618,10 +635,13 @@ static void run(Island *island, uint32_t width, uint32_t height)
 	uint32_t hunger_frames = 0, thirst_frames = 0, starvation_frames = 0;
 	uint32_t energy_frames = 0, frame_count = 0;
 	bool was_gather_pressed = false, was_eat_pressed = false, was_drink_pressed = false;
+	bool was_inventory_pressed = false, was_left_pressed = false, was_right_pressed = false;
+	bool inventory_open = false;
+	uint32_t selected_slot = 0;
 	bool gathered_trees[16] = { false };
 	bool gathered_rocks[12] = { false };
 	bool gathered_bushes[44] = { false };
-	xsdk_log_write("survival: vida/fome/sede/energia=100 | X coleta, Y come, B bebe na costa");
+	xsdk_log_write("survival: X coleta, Y come, B bebe na costa | START inventario, setas selecionam");
 	for (;;) {
 		INPUT_STATE input = { 0 };
 		if (XamInputGetState(0, 0, &input) == ERROR_SUCCESS &&
@@ -632,6 +652,15 @@ static void run(Island *island, uint32_t width, uint32_t height)
 		const bool gather_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_X) != 0;
 		const bool eat_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_Y) != 0;
 		const bool drink_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_B) != 0;
+		const bool inventory_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_START) != 0;
+		const bool left_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_DPAD_LEFT) != 0;
+		const bool right_pressed = (input.gamepad.buttons & INPUT_GAMEPAD_DPAD_RIGHT) != 0;
+		if (inventory_pressed && !was_inventory_pressed)
+			inventory_open = !inventory_open;
+		if (inventory_open && left_pressed && !was_left_pressed)
+			selected_slot = (selected_slot + 3) % 4;
+		if (inventory_open && right_pressed && !was_right_pressed)
+			selected_slot = (selected_slot + 1) % 4;
 		if (gather_pressed && !was_gather_pressed)
 			gather_resource(player_x, player_z, gathered_trees, gathered_rocks,
 				gathered_bushes, &wood, &stone, &fiber, &berries);
@@ -657,6 +686,9 @@ static void run(Island *island, uint32_t width, uint32_t height)
 		was_gather_pressed = gather_pressed;
 		was_eat_pressed = eat_pressed;
 		was_drink_pressed = drink_pressed;
+		was_inventory_pressed = inventory_pressed;
+		was_left_pressed = left_pressed;
+		was_right_pressed = right_pressed;
 		if (++hunger_frames >= HUNGER_INTERVAL_FRAMES) {
 			hunger_frames = 0;
 			if (hunger > 0) hunger--;
@@ -737,14 +769,14 @@ static void run(Island *island, uint32_t width, uint32_t height)
 			xsdk_log_write("island: present begin failed: 0x%08X", (unsigned)status);
 			return;
 		}
-		draw(island, &view, &player_matrix, address, width, height, health, hunger, thirst, energy, wood, stone, fiber, berries);
+		draw(island, &view, &player_matrix, address, width, height, health, hunger, thirst, energy, wood, stone, fiber, berries, inventory_open, selected_slot);
 		xsdk_present_end();
 	}
 }
 
 int main(void)
 {
-	xsdk_log_write("ARK-360: left stick moves, right stick camera, X gathers, Y eats, B drinks at coast, Back exits");
+	xsdk_log_write("ARK-360: left stick moves, right stick camera, X gathers, Y eats, B drinks, START inventory, D-pad selects, Back exits");
 	const NTSTATUS splash = xsdk_splash_show(SPLASH_MS);
 	if (!NT_SUCCESS(splash))
 		xsdk_log_write("island: splash failed: 0x%08X", (unsigned)splash);
