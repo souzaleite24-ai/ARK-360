@@ -9,7 +9,7 @@ on:
       - "CMakeLists.txt"
       - ".github/workflows/build-xex.yml"
   push:
-    branches: [main]
+    branches: [main, "stabilization/**"]
     paths:
       - "src/**"
       - "CMakeLists.txt"
