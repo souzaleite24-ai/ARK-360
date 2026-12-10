@@ -494,8 +494,10 @@ static void run(const Island *island, uint32_t width, uint32_t height)
 		const float move_length = sqrtf(move_x * move_x + move_z * move_z);
 		if (move_length > 0.001f) {
 			// Mantém a direção relativa à câmera e respeita a pressão do analógico.
-			const float world_x = move_x * cosf(camera_yaw) + move_z * sinf(camera_yaw);
-			const float world_z = -move_x * sinf(camera_yaw) + move_z * cosf(camera_yaw);
+			// Converte o vetor da câmera para o mundo usando a rotação inversa.
+			// Assim, avançar continua seguindo a direção para a qual a câmera olha.
+			const float world_x = move_x * cosf(camera_yaw) - move_z * sinf(camera_yaw);
+			const float world_z = move_x * sinf(camera_yaw) + move_z * cosf(camera_yaw);
 			player_x += world_x * PLAYER_SPEED;
 			player_z += world_z * PLAYER_SPEED;
 			player_heading = atan2f(world_x, world_z);
