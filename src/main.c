@@ -42,6 +42,7 @@ static const int32_t STICK_DEAD_ZONE = 8000;
 static const float TURN_PER_FRAME = 0.035f;
 static const float CAMERA_DISTANCE = 9.0f;
 static const float PLAYER_SPEED = 0.085f;
+static const float CAMERA_SMOOTHING = 0.12f;
 static const float FIELD_OF_VIEW = 1.0f;
 static const float NEAR = 0.1f;
 static const float FAR = 100.0f;
@@ -427,6 +428,25 @@ static void read_left_stick(const INPUT_STATE *input, float *x, float *y)
 	}
 }
 
+static void normalize_move_vector(float *x, float *y)
+{
+	const float length = sqrtf((*x) * (*x) + (*y) * (*y));
+	if (length > 1.0f) {
+		*x /= length;
+		*y /= length;
+	}
+}
+
+static float smooth_angle(float current, float target, float amount)
+{
+	const float two_pi = 6.28318530718f;
+	float delta = fmodf(target - current + 3.14159265359f, two_pi);
+	if (delta < 0.0f)
+		delta += two_pi;
+	delta -= 3.14159265359f;
+	return current + delta * amount;
+}
+
 static void draw(const Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height)
 {
 	xsdk_gpu_set_target(width, height);
@@ -448,6 +468,8 @@ static void run(const Island *island, uint32_t width, uint32_t height)
 {
 	float camera_yaw = 0.0f;
 	float camera_pitch = 0.48f;
+	float target_camera_yaw = camera_yaw;
+	float target_camera_pitch = camera_pitch;
 	float player_x = -4.5f, player_z = -4.5f;
 	float player_heading = 0.0f;
 	for (;;) {
@@ -457,10 +479,14 @@ static void run(const Island *island, uint32_t width, uint32_t height)
 			break;
 
 		// Analógico direito controla a câmera; esquerdo movimenta o sobrevivente com velocidade analógica gradual.
-		camera_yaw += TURN_PER_FRAME * stick(input.gamepad.thumb_rx);
-		camera_pitch -= TURN_PER_FRAME * stick(input.gamepad.thumb_ry);
-		if (camera_pitch < 0.20f) camera_pitch = 0.20f;
-		if (camera_pitch > 0.95f) camera_pitch = 0.95f;
+		target_camera_yaw += TURN_PER_FRAME * stick(input.gamepad.thumb_rx);
+		target_camera_pitch -= TURN_PER_FRAME * stick(input.gamepad.thumb_ry);
+		if (target_camera_pitch < 0.20f) target_camera_pitch = 0.20f;
+		if (target_camera_pitch > 0.95f) target_camera_pitch = 0.95f;
+
+		// Suaviza a perseguição da câmera e evita saltos ao cruzar +/- PI.
+		camera_yaw = smooth_angle(camera_yaw, target_camera_yaw, CAMERA_SMOOTHING);
+		camera_pitch += (target_camera_pitch - camera_pitch) * CAMERA_SMOOTHING;
 
 		float move_x, move_z;
 		read_left_stick(&input, &move_x, &move_z);
@@ -545,6 +571,15 @@ static void check(const char *name, bool passed)
 
 static void log_checks(void)
 {
+	float diagonal_x = 1.0f, diagonal_y = 1.0f;
+	normalize_move_vector(&diagonal_x, &diagonal_y);
+	check("input: dead-zone center returns zero", stick(0) == 0.0f);
+	check("input: full positive stick reaches full scale", stick(32767) > 0.99f);
+	check("input: full negative stick reaches full scale", stick(-32768) < -0.99f);
+	check("input: diagonal movement is capped at unit length",
+		sqrtf(diagonal_x * diagonal_x + diagonal_y * diagonal_y) <= 1.0001f);
+	check("camera: smoothing factor is between zero and one",
+		CAMERA_SMOOTHING > 0.0f && CAMERA_SMOOTHING < 1.0f);
 	check("island: generated terrain grid fits 16-bit indices", GRID_VERTICES < 65536);
 	check("island: terrain has non-empty triangle geometry", GRID_INDICES > 0);
 	check("island: scene buffers fit 16-bit indices", SCENE_MAX_VERTICES < 65536);
