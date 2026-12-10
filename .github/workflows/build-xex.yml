@@ -2,8 +2,14 @@ name: Build Xbox 360 XEX
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [main]
+    paths:
+      - "src/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/build-xex.yml"
+  push:
+    branches: [main, "stabilization/**"]
     paths:
       - "src/**"
       - "CMakeLists.txt"
@@ -27,9 +33,14 @@ jobs:
           sudo ln -sf "$(command -v glslangValidator)" /usr/local/bin/glslang
           glslang --version
 
-      - name: Build XSDK PowerPC toolchain
+      - name: Checkout pinned XSDK revision
         run: |
           git clone https://github.com/xenosworks/xsdk.git "$HOME/xsdk"
+          git -C "$HOME/xsdk" checkout 9e6de98f6b5d737bce0fecd2864edae94bdd2637
+          git -C "$HOME/xsdk" rev-parse HEAD
+
+      - name: Build XSDK PowerPC toolchain
+        run: |
           PREFIX="$HOME/xsdk-gcc" WORK="$HOME/xsdk-gcc-work" JOBS=2 bash "$HOME/xsdk/tools/toolchain/build.sh"
 
       - name: Build XSDK runtime
