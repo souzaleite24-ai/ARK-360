@@ -1,5 +1,5 @@
 // ARK-360: ilha 3D procedural inicial para Xbox 360 (Xenos).
-// Analógico esquerdo: gira a câmera. Botão Back: sair.
+// Analógico esquerdo: movimenta o sobrevivente com intensidade gradual. Botão Back: sair.
 
 #include <math.h>
 #include <stdbool.h>
@@ -405,7 +405,26 @@ static Matrix island_matrix(float yaw, float pitch, float player_x, float player
 
 static float stick(int16_t value)
 {
-	return value > STICK_DEAD_ZONE || value < -STICK_DEAD_ZONE ? value / 32768.0f : 0.0f;
+	const float normalized = value / 32768.0f;
+	const float magnitude = fabsf(normalized);
+	if (magnitude <= STICK_DEAD_ZONE / 32768.0f)
+		return 0.0f;
+	const float scaled = (magnitude - STICK_DEAD_ZONE / 32768.0f) /
+		(1.0f - STICK_DEAD_ZONE / 32768.0f);
+	return copysignf(scaled, normalized);
+}
+
+static void read_left_stick(const INPUT_STATE *input, float *x, float *y)
+{
+	*x = stick(input->gamepad.thumb_lx);
+	*y = stick(input->gamepad.thumb_ly);
+
+	// Limita a diagonal a 1.0 sem eliminar a intensidade escolhida no analógico.
+	const float length = sqrtf((*x) * (*x) + (*y) * (*y));
+	if (length > 1.0f) {
+		*x /= length;
+		*y /= length;
+	}
 }
 
 static void draw(const Island *island, const Matrix *matrix, const Matrix *player_matrix, uint32_t address, uint32_t width, uint32_t height)
@@ -437,18 +456,17 @@ static void run(const Island *island, uint32_t width, uint32_t height)
 			(input.gamepad.buttons & INPUT_GAMEPAD_BACK))
 			break;
 
-		// Analógico direito controla a câmera; esquerdo movimenta o sobrevivente.
+		// Analógico direito controla a câmera; esquerdo movimenta o sobrevivente com velocidade analógica gradual.
 		camera_yaw += TURN_PER_FRAME * stick(input.gamepad.thumb_rx);
 		camera_pitch -= TURN_PER_FRAME * stick(input.gamepad.thumb_ry);
 		if (camera_pitch < 0.20f) camera_pitch = 0.20f;
 		if (camera_pitch > 0.95f) camera_pitch = 0.95f;
 
-		float move_x = stick(input.gamepad.thumb_lx);
-		float move_z = stick(input.gamepad.thumb_ly);
+		float move_x, move_z;
+		read_left_stick(&input, &move_x, &move_z);
 		const float move_length = sqrtf(move_x * move_x + move_z * move_z);
 		if (move_length > 0.001f) {
-			move_x /= move_length;
-			move_z /= move_length;
+			// Mantém a direção relativa à câmera e respeita a pressão do analógico.
 			const float world_x = move_x * cosf(camera_yaw) + move_z * sinf(camera_yaw);
 			const float world_z = -move_x * sinf(camera_yaw) + move_z * cosf(camera_yaw);
 			player_x += world_x * PLAYER_SPEED;
