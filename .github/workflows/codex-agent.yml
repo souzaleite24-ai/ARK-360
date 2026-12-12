@@ -1,0 +1,47 @@
+name: Codex Agent - ARK-360
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codex:
+    if: github.ref == 'refs/heads/ark360/etapa28.1.39-build'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout ARK-360 working branch
+        uses: actions/checkout@v4
+        with:
+          ref: ark360/etapa28.1.39-build
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run Codex review and repair
+        id: codex
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: .github/codex/prompts/ark360-maintenance.md
+          sandbox: workspace-write
+          safety-strategy: drop-sudo
+          output-file: codex-report.md
+
+      - name: Export proposed changes
+        if: always()
+        run: |
+          git add -N .
+          git diff --binary HEAD -- . ':(exclude)codex-report.md' ':(exclude)codex.patch' > codex.patch
+          test -f codex-report.md || printf 'Codex não gerou relatório. Consulte os logs da execução.\n' > codex-report.md
+
+      - name: Upload Codex report and patch
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARK-360-Codex-Proposal
+          path: |
+            codex-report.md
+            codex.patch
+          if-no-files-found: warn
