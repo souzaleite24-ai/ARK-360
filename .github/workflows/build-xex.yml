@@ -36,6 +36,9 @@ jobs:
         run: |
           make -C "$HOME/xsdk" -j2
 
+      - name: Install etapa 28.1.39 source package
+        run: unzip -o ARK-360-etapa28.1.39-atlas-substituto.zip -d .
+
       - name: Configure ARK-360
         run: |
           cmake -S . -B build -G Ninja \
