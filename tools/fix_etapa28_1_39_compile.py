@@ -85,7 +85,7 @@ if "__atomic_load_n(&audio_volume" in source or "__atomic_store_n(&audio_volume"
 # leaving only a narrow strip of terrain visible.
 # Normalize the camera offset in the extracted source ZIP. Formatting can differ
 # between package revisions, so parse the 4x4 matrix instead of matching one line.
-camera_match = re.search(r"const Matrix away\\s*=\\s*\\{\\s*\\{([^}]*)\\}\\s*\\};", source)
+camera_match = re.search(r"const Matrix away\s*=\s*\{\s*\{([^}]*)\}\s*\};", source)
 if not camera_match:
     raise SystemExit("could not locate the camera offset matrix")
 camera_values = [value.strip() for value in camera_match.group(1).split(",")]
