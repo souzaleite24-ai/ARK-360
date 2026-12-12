@@ -96,7 +96,7 @@ replace_once_or_already(
     "!hud_rect(&vc, &ic, HUD_BAR_X, y, fill, HUD_BAR_HEIGHT,",
     "!hud_rect(&vc, &ic, hud_x, y, fill, HUD_BAR_HEIGHT,",
 )
-replace_once(
+replace_once_or_already(
     "const int32_t y = (int32_t)(HUD_BAR_X + HUD_BAR_GAP * (float)i);\n\t\txsdk_text_draw(16, y, 1, 0xFFFFFFFF, labels[i]);\n\t\tsnprintf(line, sizeof line, \"%.0f\", values[i]);\n\t\txsdk_text_draw(300, y, 1, 0xFFFFFFFF, line);",
     "const int32_t hud_x = (int32_t)fmaxf(HUD_BAR_X, (float)width * 0.05f);\n\t\tconst int32_t y = (int32_t)(fmaxf(HUD_BAR_X, (float)height * 0.05f) + HUD_BAR_GAP * (float)i);\n\t\txsdk_text_draw(hud_x, y, 1, 0xFFFFFFFF, labels[i]);\n\t\tsnprintf(line, sizeof line, \"%.0f\", values[i]);\n\t\txsdk_text_draw(hud_x + 220, y, 1, 0xFFFFFFFF, line);",
 )
