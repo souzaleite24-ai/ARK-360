@@ -9,6 +9,7 @@ on:
       - "src/**"
       - "CMakeLists.txt"
       - ".github/workflows/build-xex.yml"
+      - "tools/fix_etapa28_1_39_compile.py"
 
 permissions:
   contents: read
