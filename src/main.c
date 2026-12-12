@@ -1004,7 +1004,8 @@ static Matrix island_matrix(float yaw, float pitch, float player_x, float player
 	const float f = 1.0f / tanf(FIELD_OF_VIEW / 2.0f);
 	const float fz = FAR / (NEAR - FAR);
 	const Matrix perspective = { { f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, fz, -1, 0, 0, NEAR * fz, 0 } };
-	const Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.15f, -CAMERA_DISTANCE, 1 } };
+	/* Câmera atrás e ACIMA do jogador: em espaço de visão a translação vertical é negativa. */
+	const Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.15f, -CAMERA_DISTANCE, 1 } };
 	const float cp = cosf(pitch), sp = sinf(pitch);
 	const Matrix turn_x = { { 1, 0, 0, 0, 0, cp, sp, 0, 0, -sp, cp, 0, 0, 0, 0, 1 } };
 	const float cy = cosf(yaw), sy = sinf(yaw);
@@ -2119,13 +2120,15 @@ static void draw_hud(const Island *island, const Survival *survival,
 		{ 0.15f, 0.45f, 0.90f },  /* sede: azul */
 	};
 	for (uint32_t i = 0; i < 3; i++) {
-		const float y = HUD_BAR_X + HUD_BAR_GAP * (float)i + 3.0f;
-		if (!hud_rect(&vc, &ic, HUD_BAR_X, y, HUD_BAR_WIDTH, HUD_BAR_HEIGHT,
+		const float hud_x = fmaxf(HUD_BAR_X, (float)width * 0.05f);
+		const float hud_y = fmaxf(HUD_BAR_X, (float)height * 0.05f);
+		const float y = hud_y + HUD_BAR_GAP * (float)i + 3.0f;
+		if (!hud_rect(&vc, &ic, hud_x, y, HUD_BAR_WIDTH, HUD_BAR_HEIGHT,
 		              0.10f, 0.10f, 0.10f))
 			break;
 		const float fill = values[i] / SURVIVAL_MAX * HUD_BAR_WIDTH;
 		if (fill > 0.5f &&
-		    !hud_rect(&vc, &ic, HUD_BAR_X, y, fill, HUD_BAR_HEIGHT,
+		    !hud_rect(&vc, &ic, hud_x, y, fill, HUD_BAR_HEIGHT,
 		              colors[i][0], colors[i][1], colors[i][2]))
 			break;
 	}
@@ -2160,10 +2163,11 @@ static void draw_hud(const Island *island, const Survival *survival,
 	char line[128];
 	const char *labels[3] = { "VIDA", "FOME", "SEDE" };
 	for (uint32_t i = 0; i < 3; i++) {
-		const int32_t y = (int32_t)(HUD_BAR_X + HUD_BAR_GAP * (float)i);
-		xsdk_text_draw(16, y, 1, 0xFFFFFFFF, labels[i]);
+		const int32_t hud_x = (int32_t)fmaxf(HUD_BAR_X, (float)width * 0.05f);
+		const int32_t y = (int32_t)(fmaxf(HUD_BAR_X, (float)height * 0.05f) + HUD_BAR_GAP * (float)i);
+		xsdk_text_draw(hud_x, y, 1, 0xFFFFFFFF, labels[i]);
 		snprintf(line, sizeof line, "%.0f", values[i]);
-		xsdk_text_draw(300, y, 1, 0xFFFFFFFF, line);
+		xsdk_text_draw(hud_x + 220, y, 1, 0xFFFFFFFF, line);
 	}
 	snprintf(line, sizeof line, "Madeira %u  Pedra %u  Fibra %u",
 		(unsigned)inventory_count_of(inventory, ITEM_WOOD),
@@ -2171,14 +2175,16 @@ static void draw_hud(const Island *island, const Survival *survival,
 		(unsigned)inventory_count_of(inventory, ITEM_FIBER));
 	uint32_t text_w = 0, text_h = 0;
 	xsdk_text_measure(line, 1, &text_w, &text_h);
-	xsdk_text_draw((int32_t)width - 16 - (int32_t)text_w, 16, 1, 0xFFFFFFFF, line);
+	xsdk_text_draw((int32_t)width - (int32_t)fmaxf(32.0f, (float)width * 0.05f) - (int32_t)text_w,
+		(int32_t)fmaxf(24.0f, (float)height * 0.05f), 1, 0xFFFFFFFF, line);
 	snprintf(line, sizeof line, "Machado %u  Lanca %u  Fogueira %u  Tocha %u",
 		(unsigned)inventory_count_of(inventory, ITEM_AXE),
 		(unsigned)inventory_count_of(inventory, ITEM_SPEAR),
 		(unsigned)inventory_count_of(inventory, ITEM_CAMPFIRE),
 		(unsigned)inventory_count_of(inventory, ITEM_TORCH));
 	xsdk_text_measure(line, 1, &text_w, &text_h);
-	xsdk_text_draw((int32_t)width - 16 - (int32_t)text_w, 40, 1, 0xFFFFFFFF, line);
+	xsdk_text_draw((int32_t)width - (int32_t)fmaxf(32.0f, (float)width * 0.05f) - (int32_t)text_w,
+		(int32_t)fmaxf(24.0f, (float)height * 0.05f) + 24, 1, 0xFFFFFFFF, line);
 	if (craft_menu_open) {
 		const int32_t px = (int32_t)panel_x, py = (int32_t)panel_y;
 		xsdk_text_draw(px + 20, py + 20, 1, 0xFFFFFFFF, "FABRICACAO");
