@@ -1,4 +1,5 @@
 name: Build Xbox 360 XEX
+# Compile-fix helper validated against the etapa 28.1.39 source package.
 
 on:
   workflow_dispatch:
