@@ -3,7 +3,7 @@ name: Build Xbox 360 XEX
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, ark360/etapa28.1.39-build]
     paths:
       - "src/**"
       - "CMakeLists.txt"
