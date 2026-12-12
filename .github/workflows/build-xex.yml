@@ -39,6 +39,9 @@ jobs:
       - name: Install etapa 28.1.39 source package
         run: unzip -o ARK-360-etapa28.1.39-atlas-substituto.zip -d .
 
+      - name: Apply etapa 28.1.39 compile fixes
+        run: python3 tools/fix_etapa28_1_39_compile.py src/main.c
+
       - name: Configure ARK-360
         run: |
           cmake -S . -B build -G Ninja \
