@@ -54,7 +54,7 @@ old_notice = """if (main_menu_notice[0] != '\\0')
                 xsdk_text_draw(bx, by + row_step * 9, 1, 0xFF80FF80, main_menu_notice);"""
 new_notice = """if (birth_notice && birth_notice[0] != '\\0')
                 xsdk_text_draw(bx, by + row_step * 9, 1, 0xFF80FF80, birth_notice);"""
-replace_once(old_notice, new_notice)
+replace_once(old_notice, new_notice)\nif "main_menu_notice[0]" in source[source.index("static void draw_hud"):source.index("static float sens_step")]:\n    raise SystemExit("draw_hud still references the out-of-scope main_menu_notice")
 
 # These identifiers are signed int32_t cave indices. Keep the unsigned
 # uint32_t loop variable in cave_derived_at unchanged.
