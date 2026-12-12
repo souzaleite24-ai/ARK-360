@@ -8,7 +8,6 @@ permissions:
 
 jobs:
   codex:
-    if: github.ref == 'refs/heads/ark360/etapa28.1.39-build'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
