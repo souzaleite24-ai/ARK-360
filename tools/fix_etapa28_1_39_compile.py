@@ -89,9 +89,12 @@ camera_match = re.search(r"const Matrix away\s*=\s*\{\s*\{([^}]*)\}\s*\};", sour
 if not camera_match:
     raise SystemExit("could not locate the camera offset matrix")
 camera_values = [value.strip() for value in camera_match.group(1).split(",")]
-if len(camera_values) != 16 or "-CAMERA_DISTANCE" not in camera_values[14]:
+if len(camera_values) != 16 or "-CAMERA_DISTANCE" not in camera_values:
     raise SystemExit("camera offset matrix has an unexpected layout")
-camera_values[13] = "-1.15f"
+distance_index = camera_values.index("-CAMERA_DISTANCE")
+if distance_index == 0:
+    raise SystemExit("camera distance has no preceding vertical offset")
+camera_values[distance_index - 1] = "-1.15f"
 camera_matrix = "const Matrix away = { { " + ", ".join(camera_values) + " } };"
 source = source[:camera_match.start()] + camera_matrix + source[camera_match.end():]
 
