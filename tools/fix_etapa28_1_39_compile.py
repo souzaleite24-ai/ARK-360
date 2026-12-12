@@ -63,8 +63,8 @@ source, changed = re.subn(
     lambda m: m.group(0).replace(">= CAVE_COUNT", ">= (int32_t)CAVE_COUNT"),
     source
 )
-if changed != 17:
-    raise SystemExit(f"expected 17 signed cave-index comparisons, changed {changed}")
+if changed != 16:
+    raise SystemExit(f"expected 16 signed cave-index comparisons, changed {changed}")
 
 replace_once(
     "chunk_index_for(-(float)MAP_HALF) == -(MAP_HALF / CHUNK_SIZE)",
