@@ -84,10 +84,10 @@ if "__atomic_load_n(&audio_volume" in source or "__atomic_store_n(&audio_volume"
 # The previous camera view offset placed the virtual camera below the player,
 # leaving only a narrow strip of terrain visible.
 camera_old = "const Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.15f, -CAMERA_DISTANCE, 1 } };"
-camera_new = "/* Camera behind and above player: view-space vertical translation is negative. */\\n\\tconst Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.15f, -CAMERA_DISTANCE, 1 } };"
+camera_new = "/* Camera behind and above player: view-space vertical translation is negative. */\n\tconst Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.15f, -CAMERA_DISTANCE, 1 } };"
 if camera_old in source:
     source = source.replace(camera_old, camera_new, 1)
-elif not re.search(r"const Matrix away = \\{ \\{[^\\n]*-1\\.15f, -CAMERA_DISTANCE, 1 \\} \\};", source):
+elif not ("const Matrix away" in source and "-1.15f, -CAMERA_DISTANCE" in source):
     raise SystemExit("camera matrix is neither original nor already corrected")
 
 
