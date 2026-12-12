@@ -83,10 +83,13 @@ if "__atomic_load_n(&audio_volume" in source or "__atomic_store_n(&audio_volume"
 # Runtime visual fixes are applied AFTER the source ZIP is extracted by CI.
 # The previous camera view offset placed the virtual camera below the player,
 # leaving only a narrow strip of terrain visible.
-replace_once_or_already(
-    "const Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.15f, -CAMERA_DISTANCE, 1 } };",
-    "/* Camera behind and above player: view-space vertical translation is negative. */\n\tconst Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.15f, -CAMERA_DISTANCE, 1 } };",
-)
+camera_old = "const Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.15f, -CAMERA_DISTANCE, 1 } };"
+camera_new = "/* Camera behind and above player: view-space vertical translation is negative. */\\n\\tconst Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.15f, -CAMERA_DISTANCE, 1 } };"
+if camera_old in source:
+    source = source.replace(camera_old, camera_new, 1)
+elif not re.search(r"const Matrix away = \\{ \\{[^\\n]*-1\\.15f, -CAMERA_DISTANCE, 1 \\} \\};", source):
+    raise SystemExit("camera matrix is neither original nor already corrected")
+
 
 replace_once_or_already(
     "const float y = HUD_BAR_X + HUD_BAR_GAP * (float)i + 3.0f;\n\t\tif (!hud_rect(&vc, &ic, HUD_BAR_X, y, HUD_BAR_WIDTH, HUD_BAR_HEIGHT,",
