@@ -17,6 +17,20 @@ def replace_once(old: str, new: str, expected: int = 1) -> None:
         raise SystemExit(f"expected {expected} occurrence(s), found {count}: {old[:100]!r}")
     source = source.replace(old, new)
 
+def replace_once_or_already(old: str, new: str) -> None:
+    """Apply a patch once, or accept the exact already-patched source."""
+    global source
+    count = source.count(old)
+    if count == 1:
+        source = source.replace(old, new)
+        return
+    if count == 0 and new in source:
+        return
+    raise SystemExit(
+        f"expected one original occurrence or an already-applied patch; "
+        f"found {count}: {old[:100]!r}"
+    )
+
 replace_once(
     "static float audio_volume = 1.0f;",
     """static float audio_volume = 1.0f;
@@ -69,16 +83,16 @@ if "__atomic_load_n(&audio_volume" in source or "__atomic_store_n(&audio_volume"
 # Runtime visual fixes are applied AFTER the source ZIP is extracted by CI.
 # The previous camera view offset placed the virtual camera below the player,
 # leaving only a narrow strip of terrain visible.
-replace_once(
+replace_once_or_already(
     "const Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.15f, -CAMERA_DISTANCE, 1 } };",
     "/* Camera behind and above player: view-space vertical translation is negative. */\n\tconst Matrix away = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.15f, -CAMERA_DISTANCE, 1 } };",
 )
 
-replace_once(
+replace_once_or_already(
     "const float y = HUD_BAR_X + HUD_BAR_GAP * (float)i + 3.0f;\n\t\tif (!hud_rect(&vc, &ic, HUD_BAR_X, y, HUD_BAR_WIDTH, HUD_BAR_HEIGHT,",
     "const float hud_x = fmaxf(HUD_BAR_X, (float)width * 0.05f);\n\t\tconst float hud_y = fmaxf(HUD_BAR_X, (float)height * 0.05f);\n\t\tconst float y = hud_y + HUD_BAR_GAP * (float)i + 3.0f;\n\t\tif (!hud_rect(&vc, &ic, hud_x, y, HUD_BAR_WIDTH, HUD_BAR_HEIGHT,",
 )
-replace_once(
+replace_once_or_already(
     "!hud_rect(&vc, &ic, HUD_BAR_X, y, fill, HUD_BAR_HEIGHT,",
     "!hud_rect(&vc, &ic, hud_x, y, fill, HUD_BAR_HEIGHT,",
 )
@@ -86,11 +100,11 @@ replace_once(
     "const int32_t y = (int32_t)(HUD_BAR_X + HUD_BAR_GAP * (float)i);\n\t\txsdk_text_draw(16, y, 1, 0xFFFFFFFF, labels[i]);\n\t\tsnprintf(line, sizeof line, \"%.0f\", values[i]);\n\t\txsdk_text_draw(300, y, 1, 0xFFFFFFFF, line);",
     "const int32_t hud_x = (int32_t)fmaxf(HUD_BAR_X, (float)width * 0.05f);\n\t\tconst int32_t y = (int32_t)(fmaxf(HUD_BAR_X, (float)height * 0.05f) + HUD_BAR_GAP * (float)i);\n\t\txsdk_text_draw(hud_x, y, 1, 0xFFFFFFFF, labels[i]);\n\t\tsnprintf(line, sizeof line, \"%.0f\", values[i]);\n\t\txsdk_text_draw(hud_x + 220, y, 1, 0xFFFFFFFF, line);",
 )
-replace_once(
+replace_once_or_already(
     "xsdk_text_draw((int32_t)width - 16 - (int32_t)text_w, 16, 1, 0xFFFFFFFF, line);",
     "xsdk_text_draw((int32_t)width - (int32_t)fmaxf(32.0f, (float)width * 0.05f) - (int32_t)text_w,\n\t\t(int32_t)fmaxf(24.0f, (float)height * 0.05f), 1, 0xFFFFFFFF, line);",
 )
-replace_once(
+replace_once_or_already(
     "xsdk_text_draw((int32_t)width - 16 - (int32_t)text_w, 40, 1, 0xFFFFFFFF, line);",
     "xsdk_text_draw((int32_t)width - (int32_t)fmaxf(32.0f, (float)width * 0.05f) - (int32_t)text_w,\n\t\t(int32_t)fmaxf(24.0f, (float)height * 0.05f) + 24, 1, 0xFFFFFFFF, line);",
 )
