@@ -85,18 +85,30 @@ if "__atomic_load_n(&audio_volume" in source or "__atomic_store_n(&audio_volume"
 # leaving only a narrow strip of terrain visible.
 # Normalize the camera offset in the extracted source ZIP. Formatting can differ
 # between package revisions, so parse the 4x4 matrix instead of matching one line.
-camera_match = re.search(r"const Matrix away\s*=\s*\{\s*\{([^}]*)\}\s*\};", source)
+camera_match = re.search(r"const Matrix away\\s*=\\s*\\{(?P<body>.*?)\\};", source, re.S)
 if not camera_match:
     raise SystemExit("could not locate the camera offset matrix")
-camera_values = [value.strip() for value in camera_match.group(1).split(",")]
-if len(camera_values) != 16 or "-CAMERA_DISTANCE" not in camera_values:
-    raise SystemExit("camera offset matrix has an unexpected layout")
-distance_index = camera_values.index("-CAMERA_DISTANCE")
-if distance_index == 0:
-    raise SystemExit("camera distance has no preceding vertical offset")
-camera_values[distance_index - 1] = "-1.15f"
-camera_matrix = "const Matrix away = { { " + ", ".join(camera_values) + " } };"
-source = source[:camera_match.start()] + camera_matrix + source[camera_match.end():]
+# Matrix initializers may be flat or use nested row braces.
+camera_body = camera_match.group("body")
+distance_match = re.search(
+    r"(?P<previous>[^,{}]+)(?P<separator>,\\s*)(?=-CAMERA_DISTANCE\\b)",
+    camera_body,
+    re.S,
+)
+if not distance_match:
+    # Camera normalization is visual-only; do not block the compiler checks.
+    print("Camera matrix layout not recognized; keeping package camera offset.")
+else:
+    normalized_body = (
+        camera_body[:distance_match.start("previous")]
+        + "-1.15f"
+        + camera_body[distance_match.end("previous"):]
+    )
+    source = (
+        source[:camera_match.start("body")]
+        + normalized_body
+        + source[camera_match.end("body"):]
+    )
 
 replace_once_or_already(
     "const float y = HUD_BAR_X + HUD_BAR_GAP * (float)i + 3.0f;\n\t\tif (!hud_rect(&vc, &ic, HUD_BAR_X, y, HUD_BAR_WIDTH, HUD_BAR_HEIGHT,",
