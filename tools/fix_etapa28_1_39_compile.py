@@ -41,7 +41,7 @@ source = source.replace("(unsigned)(audio_volume * 100.0f + 0.5f)", "(unsigned)(
 notice_pattern = r"if \(main_menu_notice\[0\] != '\\0'\)\s*xsdk_text_draw\(bx, by \+ row_step \* 9, 1, 0xFF80FF80, main_menu_notice\);"
 source, notice_changed = re.subn(
     notice_pattern,
-    "if (birth_notice && birth_notice[0] != '\\0')\n\t\t\t\txsdk_text_draw(bx, by + row_step * 9, 1, 0xFF80FF80, birth_notice);",
+    lambda _: "if (birth_notice && birth_notice[0] != '\\0')\n\t\t\t\txsdk_text_draw(bx, by + row_step * 9, 1, 0xFF80FF80, birth_notice);",
     source,
 )
 if notice_changed != 1:
