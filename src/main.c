@@ -360,11 +360,11 @@ enum {
 	 * tile do material dentro do atlas. A água tem textura
 	 * própria (ver WATER_TEXTURE_* no header), fora do atlas. */
 	TEXTURE_ATLAS_WIDTH = 512,
-	TEXTURE_ATLAS_HEIGHT = 256,
+	TEXTURE_ATLAS_HEIGHT = 512,
 	TEXTURE_ATLAS_TILE = 128,
 	TEXTURE_ATLAS_COLS = 4,
-	TEXTURE_ATLAS_ROWS = 2,
-	TEXTURE_ATLAS_TILE_COUNT = 8,
+	TEXTURE_ATLAS_ROWS = 4,
+	TEXTURE_ATLAS_TILE_COUNT = 16,
 	/* Tiles do atlas (coluna, linha): linha 0 = topo da imagem. */
 	TILE_SAND = 0,
 	TILE_GRASS = 1,
@@ -374,6 +374,15 @@ enum {
 	TILE_SCALES = 5,
 	TILE_WHITE = 6,
 	TILE_SPARE = 7,
+	/* Etapa 28.1.41: uma textura por criatura (linhas 3 e 4 do atlas). */
+	TILE_TREX = 8,
+	TILE_TRICERATOPS = 9,
+	TILE_STEGOSAURUS = 10,
+	TILE_PTERANODON = 11,
+	TILE_BAT = 12,
+	TILE_SPIDER = 13,
+	TILE_CENTIPEDE = 14,
+	TILE_MEMBRANE = 15,
 	/* Etapa 16: metros por repetição da textura em cada anel do
 	 * terreno (ver tile_uv): 6 repetições por anel — perto 4 m
 	 * (célula 2 m, fase 0,5 por vértice), médio 96 m (célula
@@ -2705,9 +2714,7 @@ static bool add_box(uint32_t *vc, uint32_t *ic, float x, float y, float z,
 	for (uint32_t i = 0; i < 8; i++) {
 		make_point(p[i], x + ((i & 1) ? hx : -hx),
 			y + ((i & 2) ? hy : -hy), z + ((i & 4) ? hz : -hz),
-			r, g, b, (float)(i & 1), (float)((i >> 1) & 1));
-		/* Etapa 16: UV 0-1 da face -> dentro do tile de box_tile. */
-		box_uv(p[i][9], p[i][10], &p[i][9], &p[i][10]);
+			r, g, b, 0.0f, 0.0f);
 	}
 	static const uint8_t faces[6][4] = {
 		{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4},
@@ -2720,6 +2727,14 @@ static bool add_box(uint32_t *vc, uint32_t *ic, float x, float y, float z,
 		float f[4][VERTEX_FLOATS];
 		for (uint32_t j = 0; j < 4; j++)
 			memcpy(f[j], p[faces[i][j]], sizeof f[0]);
+		/* UV 0-1 pelos dois eixos da propria face (faces 0-1 = z,
+		 * 2-3 = y, 4-5 = x), depois para dentro do tile. */
+		for (uint32_t j = 0; j < 4; j++) {
+			const uint32_t c = faces[i][j];
+			const uint32_t ub = i >= 4 ? (c >> 2) & 1u : c & 1u;
+			const uint32_t vb = (i == 2 || i == 3) ? (c >> 2) & 1u : 1u - ((c >> 1) & 1u);
+			box_uv((float)ub, (float)vb, &f[j][9], &f[j][10]);
+		}
 		float nx, ny, nz;
 		face_normal(f[0], f[1], f[2], &nx, &ny, &nz);
 		for (uint32_t j = 0; j < 4; j++)
@@ -3727,7 +3742,7 @@ static bool make_trex_mesh(Island *island)
 	const float belly_r = 0.66f, belly_g = 0.61f, belly_b = 0.39f;
 	/* Etapa 16: todas as partes = escamas (inclusive os olhos
 	 * amarelos — o padrão numa caixa de 0,09 m não se vê). */
-	box_tile = TILE_SCALES;
+	box_tile = TILE_TREX;
 	/* Corpo: tronco, pescoço, garganta, braços. */
 	if (!add_box(&vc, &ic, 0, 1.25f, 0,
 	             0.78f, 0.68f, 1.12f, skin_r, skin_g, skin_b) ||
@@ -3833,7 +3848,7 @@ static bool make_herb_mesh(Island *island, HerbSpecies species)
 {
 	uint32_t vc = 0, ic = 0;
 	/* Etapa 16: todas as partes (pele, placas, espinhos) = escamas. */
-	box_tile = TILE_SCALES;
+	box_tile = species == HERB_TRICERATOPS ? TILE_TRICERATOPS : TILE_STEGOSAURUS;
 	uint32_t total_vc = 0, total_ic = 0;
 	if (species == HERB_TRICERATOPS) {
 		const float skin_r = 0.55f, skin_g = 0.50f, skin_b = 0.42f;
@@ -4370,7 +4385,7 @@ static bool make_bat_mesh(Island *island)
 {
 	uint32_t vc = 0, ic = 0;
 	uint32_t total_vc = 0, total_ic = 0;
-	box_tile = TILE_SCALES;
+	box_tile = TILE_BAT;
 	/* Corpo: tronco pequeno. */
 	if (!add_box(&vc, &ic, 0, 0, 0,
 	             0.18f, 0.12f, 0.28f, 0.45f, 0.35f, 0.50f))
@@ -4386,6 +4401,7 @@ static bool make_bat_mesh(Island *island)
 	if (!bat_upload_part(island, BAT_PART_HEAD, vc, ic))
 		return false;
 	total_vc += vc; total_ic += ic;
+	box_tile = TILE_MEMBRANE;
 	/* Asa esquerda: do corpo para fora (-x). */
 	vc = 0; ic = 0;
 	if (!add_box(&vc, &ic, -0.35f, 0, 0,
@@ -4402,6 +4418,7 @@ static bool make_bat_mesh(Island *island)
 	if (!bat_upload_part(island, BAT_PART_WING_RIGHT, vc, ic))
 		return false;
 	total_vc += vc; total_ic += ic;
+	box_tile = TILE_BAT;
 	/* Cauda. */
 	vc = 0; ic = 0;
 	if (!add_box(&vc, &ic, 0, -0.02f, -0.30f,
@@ -4456,7 +4473,7 @@ static bool make_flyer_mesh(Island *island)
 {
 	uint32_t vc = 0, ic = 0;
 	uint32_t total_vc = 0, total_ic = 0;
-	box_tile = TILE_SCALES;
+	box_tile = TILE_PTERANODON;
 	/* Corpo: tronco e peito. */
 	if (!add_box(&vc, &ic, 0, 0, 0,
 	             0.34f, 0.30f, 0.95f, 0.42f, 0.46f, 0.52f) ||
@@ -4478,6 +4495,7 @@ static bool make_flyer_mesh(Island *island)
 	if (!flyer_upload_part(island, FLYER_PART_HEAD, vc, ic))
 		return false;
 	total_vc += vc; total_ic += ic;
+	box_tile = TILE_MEMBRANE;
 	/* Asa esquerda: braco, antebraco e ponta de membrana. */
 	vc = 0; ic = 0;
 	if (!add_box(&vc, &ic, -0.75f, 0.10f, 0.10f,
@@ -4502,6 +4520,7 @@ static bool make_flyer_mesh(Island *island)
 	if (!flyer_upload_part(island, FLYER_PART_WING_RIGHT, vc, ic))
 		return false;
 	total_vc += vc; total_ic += ic;
+	box_tile = TILE_PTERANODON;
 	/* Cauda curta com leque. */
 	vc = 0; ic = 0;
 	if (!add_box(&vc, &ic, 0, 0.02f, -1.05f,
@@ -4600,7 +4619,7 @@ static bool make_spider_mesh(Island *island)
 {
 	uint32_t vc = 0, ic = 0;
 	uint32_t total_vc = 0, total_ic = 0;
-	box_tile = TILE_SCALES;
+	box_tile = TILE_SPIDER;
 	/* Abdômen. */
 	if (!add_box(&vc, &ic, 0, 0.55f, -0.45f,
 	             0.45f, 0.35f, 0.55f, 0.38f, 0.14f, 0.10f))
@@ -4695,7 +4714,7 @@ static bool make_centipede_mesh(Island *island)
 {
 	uint32_t vc = 0, ic = 0;
 	uint32_t total_vc = 0, total_ic = 0;
-	box_tile = TILE_SCALES;
+	box_tile = TILE_CENTIPEDE;
 	/* Cabeça + antenas. */
 	if (!add_box(&vc, &ic, 0, 0.38f, 0.85f,
 	             0.30f, 0.22f, 0.28f, 0.55f, 0.22f, 0.10f) ||
@@ -15743,11 +15762,11 @@ static void log_checks(void)
 	 * é a sentinela sem textura (-1) e o do céu continua -2000; os
 	 * ladrilhos não degeneram (a fase por vértice não é 0 em
 	 * nenhum anel); a água repete 8 vezes no quad. */
-	check("texture: atlas is 512x256", TEXTURE_ATLAS_WIDTH == 512 && TEXTURE_ATLAS_HEIGHT == 256);
-	check("texture: atlas has 8 tiles of 128", TEXTURE_ATLAS_TILE_COUNT == TEXTURE_ATLAS_COLS * TEXTURE_ATLAS_ROWS && TEXTURE_ATLAS_TILE == 128);
-	check("texture: atlas is 512 KB of pixels", TEXTURE_ATLAS_WIDTH * TEXTURE_ATLAS_HEIGHT * 4 == 524288);
+	check("texture: atlas is 512x512", TEXTURE_ATLAS_WIDTH == 512 && TEXTURE_ATLAS_HEIGHT == 512);
+	check("texture: atlas has 16 tiles of 128", TEXTURE_ATLAS_TILE_COUNT == TEXTURE_ATLAS_COLS * TEXTURE_ATLAS_ROWS && TEXTURE_ATLAS_TILE == 128);
+	check("texture: atlas is 1 MB of pixels", TEXTURE_ATLAS_WIDTH * TEXTURE_ATLAS_HEIGHT * 4 == 1048576);
 	check("texture: water texture is 128x128 (64 KB)", WATER_TEXTURE_WIDTH == 128 && WATER_TEXTURE_HEIGHT == 128 && WATER_TEXTURE_WIDTH * WATER_TEXTURE_HEIGHT * 4 == 65536);
-	check("texture: atlas plus water fit the header", TEXTURE_ATLAS_PIXELS == 131072 && WATER_TEXTURE_PIXELS == 16384);
+	check("texture: atlas plus water fit the header", TEXTURE_ATLAS_PIXELS == 262144 && WATER_TEXTURE_PIXELS == 16384);
 	{
 		float u0, v0, uw, vh;
 		tile_rect(TILE_SAND, &u0, &v0, &uw, &vh);
