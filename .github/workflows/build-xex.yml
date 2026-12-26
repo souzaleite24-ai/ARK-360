@@ -3,6 +3,12 @@ name: Build Xbox 360 XEX
 on:
   workflow_dispatch:
   push:
+    branches: [main, "ark360/**"]
+    paths:
+      - "src/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/build-xex.yml"
+  pull_request:
     branches: [main]
     paths:
       - "src/**"
@@ -11,6 +17,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  XSDK_REF: 6fc921789543ca47eb869419dfef9fac35912999
 
 jobs:
   build:
@@ -27,28 +36,50 @@ jobs:
           sudo ln -sf "$(command -v glslangValidator)" /usr/local/bin/glslang
           glslang --version
 
+      - name: Restore XSDK toolchain cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/xsdk
+            ${{ runner.temp }}/xsdk-gcc
+            ${{ runner.temp }}/xsdk-gcc-work
+          key: xsdk-ubuntu-24.04-${{ env.XSDK_REF }}-${{ hashFiles('.github/workflows/build-xex.yml') }}
+
+      - name: Checkout pinned XSDK
+        run: |
+          if [ ! -d "${{ runner.temp }}/xsdk/.git" ]; then
+            git clone https://github.com/xenosworks/xsdk.git "${{ runner.temp }}/xsdk"
+          fi
+          git -C "${{ runner.temp }}/xsdk" fetch --depth=1 origin "$XSDK_REF"
+          git -C "${{ runner.temp }}/xsdk" checkout --detach FETCH_HEAD
+
       - name: Build XSDK PowerPC toolchain
         run: |
-          git clone https://github.com/xenosworks/xsdk.git "$HOME/xsdk"
-          PREFIX="$HOME/xsdk-gcc" WORK="$HOME/xsdk-gcc-work" JOBS=2 bash "$HOME/xsdk/tools/toolchain/build.sh"
+          PREFIX="${{ runner.temp }}/xsdk-gcc" WORK="${{ runner.temp }}/xsdk-gcc-work" JOBS=2 bash "${{ runner.temp }}/xsdk/tools/toolchain/build.sh"
 
       - name: Build XSDK runtime
-        run: |
-          make -C "$HOME/xsdk" -j2
+        run: make -C "${{ runner.temp }}/xsdk" -j2
 
       - name: Configure ARK-360
         run: |
           cmake -S . -B build -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="$HOME/xsdk/cmake/xsdk.cmake" \
-            -DXSDK_TOOLCHAIN="$HOME/xsdk-gcc" \
+            -DCMAKE_TOOLCHAIN_FILE="${{ runner.temp }}/xsdk/cmake/xsdk.cmake" \
+            -DXSDK_TOOLCHAIN="${{ runner.temp }}/xsdk-gcc" \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo
 
       - name: Compile XEX
-        run: cmake --build build
+        run: cmake --build build --parallel 2
 
-      - name: Upload Xbox 360 executable
+      - name: Generate SHA-256 manifest
+        run: |
+          test -s build/ark360.xex
+          sha256sum build/ark360.xex | tee build/ark360.xex.sha256
+
+      - name: Upload Xbox 360 executable and checksum
         uses: actions/upload-artifact@v4
         with:
           name: ARK-360-XEX
-          path: build/ark360.xex
+          path: |
+            build/ark360.xex
+            build/ark360.xex.sha256
           if-no-files-found: error
