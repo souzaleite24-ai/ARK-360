@@ -27,9 +27,18 @@ jobs:
           sudo ln -sf "$(command -v glslangValidator)" /usr/local/bin/glslang
           glslang --version
 
+      - name: Cache XSDK toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/xsdk-gcc
+            ~/xsdk-gcc-work
+          key: xsdk-9e6de98f-${{ hashFiles('.github/workflows/build-xex.yml') }}
+
       - name: Build XSDK PowerPC toolchain
         run: |
           git clone https://github.com/xenosworks/xsdk.git "$HOME/xsdk"
+          git -C "$HOME/xsdk" checkout 9e6de98f6b5d737bce0fecd2864edae94bdd2637
           PREFIX="$HOME/xsdk-gcc" WORK="$HOME/xsdk-gcc-work" JOBS=2 bash "$HOME/xsdk/tools/toolchain/build.sh"
 
       - name: Build XSDK runtime
